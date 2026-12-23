@@ -21,6 +21,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - PowerShell: a single result is exported to JSON as an array
 - Node.js: invalid `--concurrency`, `--min-size` and `--max-size` values are rejected with exit code 1
 - Node.js + Electron: only the sampled part of each file is read, not the whole file
+- Releases: pushing a version tag now builds and attaches the Windows, macOS and Linux installers, and publishes only if all three succeed
 - Electron: scanning a missing or unreadable folder shows an error
 - Electron: reopening the window on macOS no longer registers IPC handlers twice
 

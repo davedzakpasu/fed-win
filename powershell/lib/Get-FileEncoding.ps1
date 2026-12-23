@@ -10,7 +10,7 @@
     Uses a three-tier detection strategy:
       1. BOM (Byte Order Mark) inspection — 100% confidence
       2. .NET StreamReader with detectEncodingFromByteOrderMarks — ~80% confidence
-      3. Heuristic UTF-8 / ASCII / binary classification — ~60% confidence
+      3. Heuristic UTF-16 / ASCII / UTF-8 / Western / binary classification — ~60% confidence
 
 .PARAMETER FilePath
     Full path to the file to inspect.
@@ -94,8 +94,8 @@ function Get-FileEncoding {
             Write-Verbose ".NET detection failed for ${FilePath}: $_"
         }
 
-        # --- Tier 3: Heuristic (ASCII / UTF-8 / binary) ---
-        $heuristicResult = Get-HeuristicEncoding -Buffer $buffer
+        # --- Tier 3: Heuristic (UTF-16 / ASCII / UTF-8 / Western / binary) ---
+        $heuristicResult = Get-HeuristicEncoding -Buffer $buffer -Truncated:($result.SizeBytes -gt $bytesRead)
         $result.Encoding   = $heuristicResult.Encoding
         $result.Confidence = $heuristicResult.Confidence
         Write-Verbose "Heuristic detected: $($heuristicResult.Encoding) for $FilePath"
@@ -159,11 +159,16 @@ function Test-BOM {
     Classifies encoding heuristically by inspecting byte patterns.
 
 .DESCRIPTION
-    Checks whether the content is pure ASCII, valid UTF-8 multi-byte,
-    or likely binary/unknown.
+    Checks whether the content is UTF-16 without a BOM, pure ASCII, valid UTF-8
+    multi-byte, Western single-byte text (ISO-8859-1 / Windows-1252), or likely
+    binary/unknown.
 
 .PARAMETER Buffer
     Byte array sample to inspect.
+
+.PARAMETER Truncated
+    The buffer is only the start of a longer file, so a UTF-8 character cut off
+    at the very end is not an error.
 
 .OUTPUTS
     PSCustomObject with Encoding and Confidence properties.
@@ -172,8 +177,15 @@ function Get-HeuristicEncoding {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory)]
-        [byte[]]$Buffer
+        [byte[]]$Buffer,
+
+        [switch]$Truncated
     )
+
+    # Plain text in a single-byte encoding or UTF-8 never contains NUL bytes
+    if ([Array]::IndexOf($Buffer, [byte]0) -ge 0) {
+        return Get-NulByteEncoding -Buffer $Buffer
+    }
 
     $isAscii    = $true
     $isUtf8     = $true
@@ -198,7 +210,10 @@ function Get-HeuristicEncoding {
 
             # Validate continuation bytes
             for ($j = 1; $j -le $extra; $j++) {
-                if (($i + $j) -ge $len) { $isUtf8 = $false; break }
+                if (($i + $j) -ge $len) {
+                    if (-not $Truncated) { $isUtf8 = $false }
+                    break
+                }
                 $cont = $Buffer[$i + $j]
                 if (($cont -band 0xC0) -ne 0x80) { $isUtf8 = $false; break }
             }
@@ -216,5 +231,93 @@ function Get-HeuristicEncoding {
     if ($isUtf8) {
         return [PSCustomObject]@{ Encoding = 'UTF-8'; Confidence = 0.60 }
     }
+    return Get-WesternEncoding -Buffer $Buffer
+}
+
+
+<#
+.SYNOPSIS
+    Classifies a buffer that contains NUL bytes as BOM-less UTF-16 or binary.
+
+.DESCRIPTION
+    Mostly-Latin text in UTF-16 has a NUL in every other byte: the odd offsets
+    for little endian, the even offsets for big endian.
+
+.PARAMETER Buffer
+    Byte array sample to inspect.
+
+.OUTPUTS
+    PSCustomObject with Encoding and Confidence properties.
+#>
+function Get-NulByteEncoding {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [byte[]]$Buffer
+    )
+
+    $evenNuls = 0
+    $oddNuls  = 0
+    for ($i = 0; $i -lt $Buffer.Length; $i++) {
+        if ($Buffer[$i] -eq 0) {
+            if ($i % 2) { $oddNuls++ } else { $evenNuls++ }
+        }
+    }
+
+    $pairs = [Math]::Max(1, [Math]::Floor($Buffer.Length / 2))
+    if ($oddNuls / $pairs -ge 0.5 -and $evenNuls / $pairs -le 0.05) {
+        return [PSCustomObject]@{ Encoding = 'UTF-16-LE'; Confidence = 0.60 }
+    }
+    if ($evenNuls / $pairs -ge 0.5 -and $oddNuls / $pairs -le 0.05) {
+        return [PSCustomObject]@{ Encoding = 'UTF-16-BE'; Confidence = 0.60 }
+    }
     return [PSCustomObject]@{ Encoding = 'UNKNOWN'; Confidence = $null }
+}
+
+
+<#
+.SYNOPSIS
+    Classifies non-UTF-8 content as Western single-byte text or unknown.
+
+.DESCRIPTION
+    Western text is mostly ASCII with a few accented letters. Content with
+    control characters, bytes undefined in Windows-1252, or many high bytes
+    (typical of Cyrillic, Greek or Asian encodings) is reported as UNKNOWN.
+
+.PARAMETER Buffer
+    Byte array sample to inspect.
+
+.OUTPUTS
+    PSCustomObject with Encoding and Confidence properties.
+#>
+function Get-WesternEncoding {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory)]
+        [byte[]]$Buffer
+    )
+
+    $unknown = [PSCustomObject]@{ Encoding = 'UNKNOWN'; Confidence = $null }
+
+    $high  = 0
+    $hasC1 = $false
+    foreach ($b in $Buffer) {
+        if ($b -ge 0x80) {
+            $high++
+            if ($b -le 0x9F) {
+                # Not assigned in Windows-1252
+                if ($b -in 0x81, 0x8D, 0x8F, 0x90, 0x9D) { return $unknown }
+                $hasC1 = $true
+            }
+        }
+        elseif ($b -eq 0x7F -or ($b -lt 0x20 -and $b -notin 0x09, 0x0A, 0x0C, 0x0D)) {
+            return $unknown
+        }
+    }
+
+    if ($high / $Buffer.Length -gt 0.3) { return $unknown }
+
+    # 0x80-0x9F are control codes in ISO-8859-1 but printable in Windows-1252
+    $name = if ($hasC1) { 'WINDOWS-1252' } else { 'ISO-8859-1' }
+    return [PSCustomObject]@{ Encoding = $name; Confidence = 0.40 }
 }

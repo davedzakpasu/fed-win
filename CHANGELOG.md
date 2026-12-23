@@ -7,6 +7,25 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Changed
+- Python: `chardet` is pinned to `>=5.2.0,<6`, because results for the same file differ between major versions
+
+### Fixed
+- All variants: UTF-8 files over 64 KB are no longer misdetected when the sample limit splits a character
+- PowerShell: files directly inside excluded folders such as `node_modules` are now skipped
+- PowerShell: excluded folder names above the scanned folder no longer hide its files
+- PowerShell: recursive scans no longer fail when the folder path ends with a slash
+- PowerShell: UTF-16 without a BOM and Western single-byte text are now detected, and content with NUL bytes is no longer reported as ASCII
+- PowerShell: a single result is exported to JSON as an array
+- Node.js: invalid `--concurrency`, `--min-size` and `--max-size` values are rejected with exit code 1
+- Node.js + Electron: only the sampled part of each file is read, not the whole file
+- Electron: scanning a missing or unreadable folder shows an error
+- Electron: reopening the window on macOS no longer registers IPC handlers twice
+
+---
+
 ## [1.0.0] - 2026-03-04
 
 ### Added

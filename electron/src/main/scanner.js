@@ -4,11 +4,56 @@
  * Direct fs access is intentional here (no renderer-side fs).
  */
 
-import { readFile, stat, readdir } from 'fs/promises';
+import { open, stat, readdir } from 'fs/promises';
 import { join, relative } from 'path';
 import chardet from 'chardet';
 
 const SAMPLE_SIZE = 65_536;
+
+/** A UTF-8 character has at most 3 continuation bytes after its lead byte. */
+const MAX_UTF8_CONTINUATION = 3;
+
+/**
+ * @param {Buffer} data
+ * @returns {boolean} True if data decodes strictly as UTF-8.
+ */
+function isUtf8(data) {
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Read up to SAMPLE_SIZE bytes without loading the whole file.
+ * If the limit falls inside a UTF-8 character, the sample is extended to
+ * include the rest of it. Other content is cut at exactly SAMPLE_SIZE.
+ *
+ * @param {string} filePath
+ * @returns {Promise<Buffer>}
+ */
+async function readSample(filePath) {
+  const buffer = Buffer.alloc(SAMPLE_SIZE + MAX_UTF8_CONTINUATION);
+  let length = 0;
+
+  const handle = await open(filePath, 'r');
+  try {
+    while (length < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
+      if (bytesRead === 0) break;
+      length += bytesRead;
+    }
+  } finally {
+    await handle.close();
+  }
+
+  let end = Math.min(SAMPLE_SIZE, length);
+  while (end < length && (buffer[end] & 0xc0) === 0x80) end++;
+  if (end > SAMPLE_SIZE && isUtf8(buffer.subarray(0, end))) return buffer.subarray(0, end);
+  return buffer.subarray(0, Math.min(SAMPLE_SIZE, length));
+}
 
 const EXCLUDED_DIRS  = new Set(['.git', '.hg', '.svn', 'node_modules', '__pycache__', '.mypy_cache', '.venv', 'venv']);
 const EXCLUDED_FILES = new Set(['Thumbs.db', 'desktop.ini', '.DS_Store']);
@@ -121,8 +166,7 @@ async function detectFile(filePath) {
 
   let buffer;
   try {
-    const full = await readFile(filePath);
-    buffer = full.subarray(0, SAMPLE_SIZE);
+    buffer = await readSample(filePath);
   } catch (err) {
     return { path: filePath, encoding: null, confidence: null, sizeBytes, error: err.message };
   }
@@ -143,6 +187,28 @@ async function detectFile(filePath) {
 }
 
 /**
+ * Throw a user-readable error if rootDir is not a readable directory.
+ *
+ * @param {string} rootDir
+ */
+async function assertReadableFolder(rootDir) {
+  let info;
+  try {
+    info = await stat(rootDir);
+  } catch (err) {
+    if (err.code === 'ENOENT') throw new Error(`Folder not found: ${rootDir}`);
+    throw new Error(`Cannot access folder: ${rootDir} (${err.message})`);
+  }
+  if (!info.isDirectory()) throw new Error(`Path is not a directory: ${rootDir}`);
+
+  try {
+    await readdir(rootDir);
+  } catch (err) {
+    throw new Error(`Cannot read folder: ${rootDir} (${err.message})`);
+  }
+}
+
+/**
  * Scan a folder and stream results via a progress callback.
  *
  * @param {string}                      rootDir
@@ -152,6 +218,7 @@ async function detectFile(filePath) {
  */
 export async function scanFolder(rootDir, opts, onProgress) {
   const start = Date.now();
+  await assertReadableFolder(rootDir);
   const files = await collectFiles(rootDir, opts);
   const total = files.length;
   const results = [];

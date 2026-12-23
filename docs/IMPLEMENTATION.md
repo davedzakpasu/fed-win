@@ -66,10 +66,10 @@ python/
 Since PowerShell has no third-party encoding library equivalent, use a layered approach:
 1. **BOM detection** — check the first bytes for known byte order marks (UTF-8 BOM, UTF-16 LE/BE, UTF-32)
 2. **.NET fallback** — use `[System.IO.StreamReader]` with `detectEncodingFromByteOrderMarks = $true`
-3. **Heuristic fallback** — for files without BOM, attempt to classify as ASCII, UTF-8 (valid multi-byte), or binary
+3. **Heuristic fallback** — for files without BOM, attempt to classify as UTF-16 (NUL byte pattern), ASCII, UTF-8 (valid multi-byte), Western single-byte (ISO-8859-1 / Windows-1252), or binary
 
 > ⚠️ PowerShell cannot match the confidence scoring of `chardet`. Confidence output is coarse:
-> `BOM` → 100%, `.NET detected` → ~80%, `heuristic` → ~60%, `unknown` → null.
+> `BOM` → 100%, `.NET detected` → ~80%, `heuristic` → ~40–95%, `unknown` → null.
 
 ### File structure
 ```

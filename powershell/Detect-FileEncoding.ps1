@@ -119,19 +119,12 @@ function Get-TargetFiles {
         if ($f.Length -lt $MinSize) { return $false }
         if ($MaxSize -gt 0 -and $f.Length -gt $MaxSize) { return $false }
 
-        # Excluded dirs (check if any ancestor matches)
+        # Excluded dirs (check every folder between the scanned root and the file)
         if ($Recurse) {
-            $parent = $f.DirectoryName
-            foreach ($excl in $excludedDirs) {
-                if ($parent -match [regex]::Escape("\$excl\") -or $parent -match [regex]::Escape("\$excl$")) {
-                    return $false
-                }
-            }
-            if (-not $Hidden) {
-                $segments = $parent.Substring($rootPath.Length).TrimStart('\').Split('\')
-                foreach ($seg in $segments) {
-                    if ($seg.StartsWith('.')) { return $false }
-                }
+            $relativeDir = Get-RelativePath -FullPath $f.DirectoryName -Root $rootPath
+            foreach ($seg in ($relativeDir -split '[\\/]')) {
+                if ($excludedDirs -contains $seg) { return $false }
+                if (-not $Hidden -and $seg.StartsWith('.')) { return $false }
             }
         }
 

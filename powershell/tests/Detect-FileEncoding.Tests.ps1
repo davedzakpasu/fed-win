@@ -64,6 +64,44 @@ Describe 'Get-FileEncoding' {
         $result.Error    | Should -BeNullOrEmpty
     }
 
+    It 'detects <Name>' -TestCases @(
+        @{ Name = 'UTF-16 LE without BOM'; CodePage = 1200;  Codes = @(72, 0xE9, 108, 108, 111, 32, 116, 101, 120, 116); Expected = 'UTF-16-LE' }
+        @{ Name = 'UTF-16 BE without BOM'; CodePage = 1201;  Codes = @(72, 0xE9, 108, 108, 111, 32, 116, 101, 120, 116); Expected = 'UTF-16-BE' }
+        @{ Name = 'ISO-8859-1';            CodePage = 28591; Codes = @(108, 101, 32, 99, 97, 102, 0xE9, 32, 98, 111, 110); Expected = 'ISO-8859-1' }
+    ) {
+        param ($CodePage, $Codes, $Expected)
+        $path = Join-Path $testDir 'legacy.txt'
+        $text = -join ($Codes | ForEach-Object { [char]$_ })
+        [System.IO.File]::WriteAllBytes($path, [System.Text.Encoding]::GetEncoding($CodePage).GetBytes($text))
+
+        (Get-FileEncoding -FilePath $path).Encoding | Should -Be $Expected
+    }
+
+    It 'detects Windows-1252 from smart quotes' {
+        $path = Join-Path $testDir 'cp1252.txt'
+        [System.IO.File]::WriteAllBytes($path, [byte[]](@(0x93) + [byte[]][char[]]'quoted text' + @(0x94)))
+        (Get-FileEncoding -FilePath $path).Encoding | Should -Be 'WINDOWS-1252'
+    }
+
+    It 'reports binary content as UNKNOWN' {
+        $path = Join-Path $testDir 'binary.dat'
+        [System.IO.File]::WriteAllBytes($path, [byte[]](0..255))
+        (Get-FileEncoding -FilePath $path).Encoding | Should -Be 'UNKNOWN'
+    }
+
+    It 'detects UTF-8 when a character is split at the 64 KB limit' {
+        $path = Join-Path $testDir 'split.txt'
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes(('a' * 65535) + [char]0xE9 + ' tail')
+        [System.IO.File]::WriteAllBytes($path, $bytes)
+        (Get-FileEncoding -FilePath $path).Encoding | Should -Be 'UTF-8'
+    }
+
+    It 'does not accept a cut-off UTF-8 character at the real end of a file' {
+        $path = Join-Path $testDir 'cut.txt'
+        [System.IO.File]::WriteAllBytes($path, [byte[]](0x61, 0x62, 0x63, 0x64, 0xC3))
+        (Get-FileEncoding -FilePath $path).Encoding | Should -Not -Be 'UTF-8'
+    }
+
     It 'handles empty file gracefully' {
         $path = Join-Path $testDir 'empty.txt'
         New-Item -Path $path -ItemType File | Out-Null
@@ -154,5 +192,37 @@ Describe 'Export-ResultsJson' {
         $outPath | Should -Exist
         $data = Get-Content $outPath -Raw | ConvertFrom-Json
         $data[0].encoding | Should -Be 'UTF-8'
+        # A single result must still be written as an array
+        (Get-Content $outPath -Raw).TrimStart() | Should -Match '^\['
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Folder exclusion tests (full script)
+# ---------------------------------------------------------------------------
+
+Describe 'Detect-FileEncoding.ps1 folder exclusions' {
+
+    BeforeAll {
+        $script = Join-Path $PSScriptRoot '..\Detect-FileEncoding.ps1'
+        # The scanned root itself sits inside an excluded folder name
+        $root = Join-Path $TestDrive 'venv\project'
+        foreach ($dir in 'node_modules\pkg', '.config', 'src') {
+            New-Item -Path (Join-Path $root $dir) -ItemType Directory -Force | Out-Null
+        }
+        foreach ($file in 'node_modules\a.js', 'node_modules\pkg\b.js', '.config\c.txt', 'src\d.txt', 'e.txt') {
+            [System.IO.File]::WriteAllText((Join-Path $root $file), 'text')
+        }
+    }
+
+    It 'skips excluded folders below the root <Name>' -TestCases @(
+        @{ Name = 'without trailing slash'; Suffix = '' }
+        @{ Name = 'with trailing slash';    Suffix = '\' }
+    ) {
+        param ($Suffix)
+        $out = Join-Path $TestDrive 'scan.json'
+        & $script -Folder ($root + $Suffix) -Recursive -Output json -File $out
+        $data = Get-Content $out -Raw | ConvertFrom-Json
+        ($data.path | Sort-Object) -join ',' | Should -Be 'e.txt,src\d.txt'
     }
 }

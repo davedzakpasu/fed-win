@@ -12,40 +12,40 @@
  *   export:json     renderer → main  { results, filePath }  → { success, error }
  */
 
-import { ipcMain, dialog } from 'electron';
+import { BrowserWindow, ipcMain, dialog } from 'electron';
 import { writeFile } from 'fs/promises';
 import { scanFolder } from './scanner.js';
 
 /**
  * Register all IPC handlers.
- * Must be called after the BrowserWindow is created.
- *
- * @param {import('electron').BrowserWindow} win - The main window.
+ * Must be called exactly once per app run: handlers are global, so each one
+ * replies to the window that sent the request rather than to a fixed window.
  */
-export function registerIpcHandlers(win) {
+export function registerIpcHandlers() {
 
   // -------------------------------------------------------------------------
   // scan:start — begin folder scan, stream progress events back to renderer
   // -------------------------------------------------------------------------
-  ipcMain.on('scan:start', async (_event, { path: folderPath, options }) => {
+  ipcMain.on('scan:start', async (event, { path: folderPath, options }) => {
+    const { sender } = event;
     try {
       const { results, duration } = await scanFolder(
         folderPath,
         options ?? {},
         (progress) => {
           // Fire-and-forget progress update to renderer
-          if (!win.isDestroyed()) {
-            win.webContents.send('scan:progress', progress);
+          if (!sender.isDestroyed()) {
+            sender.send('scan:progress', progress);
           }
         }
       );
 
-      if (!win.isDestroyed()) {
-        win.webContents.send('scan:complete', { results, duration });
+      if (!sender.isDestroyed()) {
+        sender.send('scan:complete', { results, duration });
       }
     } catch (err) {
-      if (!win.isDestroyed()) {
-        win.webContents.send('scan:error', { message: err.message });
+      if (!sender.isDestroyed()) {
+        sender.send('scan:error', { message: err.message });
       }
     }
   });
@@ -95,8 +95,8 @@ export function registerIpcHandlers(win) {
   // -------------------------------------------------------------------------
   // dialog:openFolder — native folder picker
   // -------------------------------------------------------------------------
-  ipcMain.handle('dialog:openFolder', async () => {
-    const result = await dialog.showOpenDialog(win, {
+  ipcMain.handle('dialog:openFolder', async (event) => {
+    const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
       properties: ['openDirectory'],
       title: 'Select a folder to scan',
     });
@@ -107,8 +107,8 @@ export function registerIpcHandlers(win) {
   // -------------------------------------------------------------------------
   // dialog:saveFile — native save dialog for exports
   // -------------------------------------------------------------------------
-  ipcMain.handle('dialog:saveFile', async (_event, { defaultName, filters }) => {
-    const result = await dialog.showSaveDialog(win, {
+  ipcMain.handle('dialog:saveFile', async (event, { defaultName, filters }) => {
+    const result = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
       defaultPath: defaultName,
       filters: filters ?? [{ name: 'All Files', extensions: ['*'] }],
     });

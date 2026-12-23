@@ -87,7 +87,7 @@ PowerShell uses a three-tier strategy (no third-party libraries needed):
 
 1. **BOM inspection** — checks the first bytes for known byte order marks. Confidence: 100%.
 2. **.NET StreamReader** — uses .NET's built-in encoding detection. Confidence: ~80%.
-3. **Heuristic** — classifies content as ASCII, UTF-8, or unknown based on byte patterns. Confidence: ~60–95%.
+3. **Heuristic** — classifies content as UTF-16 without a BOM, ASCII, UTF-8, Western (ISO-8859-1 / Windows-1252), or unknown based on byte patterns. Confidence: ~40–95%.
 
 > ⚠️ Without a BOM, confidence scores are coarser than the Python/Node.js variants which use `chardet`.
 

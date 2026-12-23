@@ -7,9 +7,11 @@
  */
 
 // vitest globals (describe, it, expect, beforeAll, afterAll) are auto-injected
+import { spawnSync } from "child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join, relative } from "path";
+import { fileURLToPath } from "url";
 
 import { detectFile } from "../lib/detector.js";
 import { exportCsv, exportJson } from "../lib/exporter.js";
@@ -68,10 +70,21 @@ describe("detectFile", () => {
 
   it("detects ISO-8859-1", async () => {
     const f = join(tmpDir, "latin1.txt");
-    await writeFile(f, Buffer.from("Héllo Wörld café résumé", "latin1"));
+    await writeFile(f, Buffer.from("Le café est très bon, déjà vu, élève à Noël", "latin1"));
     const r = await detectFile(f);
     expect(r.error).toBeNull();
-    expect(r.encoding).not.toBeNull();
+    expect(r.encoding).toBe("ISO-8859-1");
+  });
+
+  it.each(["é", "€", "😀"])("detects UTF-8 when %s is split at the 64 KB limit", async (char) => {
+    const encoded = Buffer.from(char, "utf-8");
+    for (let inside = 1; inside < encoded.length; inside++) {
+      const f = join(tmpDir, `split_${encoded.length}_${inside}.txt`);
+      await writeFile(f, Buffer.concat([Buffer.alloc(65_536 - inside, "a"), encoded, Buffer.from(" tail")]));
+      const r = await detectFile(f);
+      expect(r.encoding).toBe("UTF-8");
+      expect(r.confidence).toBeGreaterThanOrEqual(0.8);
+    }
   });
 
   it("returns confidence between 0 and 1", async () => {
@@ -140,6 +153,30 @@ describe("collectFiles", () => {
   it("excludes node_modules", async () => {
     const files = await collectFiles(scanRoot, { recursive: true });
     expect(files.every((f) => !f.includes("node_modules"))).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// CLI option validation tests
+// ---------------------------------------------------------------------------
+
+describe("CLI numeric options", () => {
+  const cli = fileURLToPath(new URL("../bin/detect.js", import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [cli, tmpDir, ...args], { encoding: "utf-8" });
+
+  it.each([
+    ["--concurrency", "foo"],
+    ["--concurrency", "0"],
+    ["--min-size", "10abc"],
+    ["--max-size", "-5"],
+  ])("rejects %s %s with exit code 1", (flag, value) => {
+    const r = run(`${flag}=${value}`);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("Must be a whole number");
+  });
+
+  it("accepts valid numbers", () => {
+    expect(run("--concurrency", "2", "--min-size", "0", "--max-size", "1000").status).toBe(0);
   });
 });
 

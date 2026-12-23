@@ -24,9 +24,6 @@ function createWindow() {
     },
   });
 
-  // Register IPC handlers after window creation
-  registerIpcHandlers(win);
-
   // Load app
   if (isDev) {
     win.loadURL(process.env['ELECTRON_RENDERER_URL']);
@@ -43,6 +40,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // Once per app run, not per window: ipcMain.handle throws on duplicates
+  registerIpcHandlers();
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

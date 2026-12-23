@@ -144,7 +144,8 @@ function Export-ResultsJson {
     }
 
     if ($PSCmdlet.ShouldProcess($OutputPath, 'Export JSON')) {
-        $data | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $OutputPath -Encoding UTF8
+        # -InputObject keeps a single result as a one-element array (see SPEC 4.3)
+        ConvertTo-Json -InputObject @($data) -Depth 3 | Set-Content -LiteralPath $OutputPath -Encoding UTF8
         Write-Host "JSON exported -> $OutputPath" -ForegroundColor Cyan
     }
 }

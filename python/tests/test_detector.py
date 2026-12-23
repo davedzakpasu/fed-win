@@ -17,7 +17,7 @@ import pytest
 # Ensure lib is importable when running tests from python/
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from lib.detector import detect_file, DetectionResult
+from lib.detector import SAMPLE_SIZE, detect_file, DetectionResult
 from lib.scanner import iter_files
 from lib.exporter import export_csv, export_json
 
@@ -82,10 +82,23 @@ class TestDetectFile:
     def test_latin1_file(self, tmp_folder: Path) -> None:
         f = tmp_folder / "latin1.txt"
         # Write bytes that are valid ISO-8859-1 but not valid UTF-8
-        f.write_bytes("Héllo Wörld - café résumé".encode("iso-8859-1"))
+        f.write_bytes("Le café est très bon, déjà vu, élève à Noël".encode("iso-8859-1"))
         result = detect_file(f)
         assert result.error is None
-        assert result.encoding is not None
+        assert result.encoding == "ISO-8859-1"
+
+    @pytest.mark.parametrize("char", ["é", "€", "😀"])
+    def test_utf8_character_split_at_sample_limit(self, tmp_folder: Path, char: str) -> None:
+        encoded = char.encode("utf-8")
+        for bytes_inside in range(1, len(encoded)):
+            f = tmp_folder / f"split_{bytes_inside}.txt"
+            f.write_bytes(b"a" * (SAMPLE_SIZE - bytes_inside) + encoded + b" tail")
+            assert detect_file(f).encoding == "UTF-8"
+
+    def test_utf8_bom_is_still_reported(self, tmp_folder: Path) -> None:
+        f = tmp_folder / "bom.txt"
+        f.write_bytes("café".encode("utf-8-sig"))
+        assert detect_file(f).encoding == "UTF-8-SIG"
 
 
 # ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@
  */
 
 import chalk from "chalk";
-import { program } from "commander";
+import { InvalidArgumentError, program } from "commander";
 import { existsSync, statSync } from "fs";
 import { resolve } from "path";
 
@@ -20,6 +20,23 @@ import { collectFiles } from "../lib/scanner.js";
 // ---------------------------------------------------------------------------
 // CLI definition
 // ---------------------------------------------------------------------------
+
+/**
+ * Build an option parser that only accepts whole numbers >= min.
+ * Commander reports the error and exits with code 1.
+ *
+ * @param {number} min
+ * @returns {(value: string) => number}
+ */
+function integerAtLeast(min) {
+  return (value) => {
+    const n = /^\d+$/.test(value) ? Number(value) : NaN;
+    if (!Number.isSafeInteger(n) || n < min) {
+      throw new InvalidArgumentError(`Must be a whole number of at least ${min}.`);
+    }
+    return n;
+  };
+}
 
 program
   .name("detect-encoding")
@@ -44,19 +61,19 @@ program
   .option(
     "--min-size <bytes>",
     "Skip files smaller than N bytes",
-    (v) => parseInt(v, 10),
+    integerAtLeast(0),
     0,
   )
   .option(
     "--max-size <bytes>",
     "Skip files larger than N bytes",
-    (v) => parseInt(v, 10),
+    integerAtLeast(0),
     null,
   )
   .option(
     "-c, --concurrency <n>",
     "Number of files to process in parallel",
-    (v) => parseInt(v, 10),
+    integerAtLeast(1),
     10,
   )
   .addHelpText(

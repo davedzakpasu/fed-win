@@ -9,6 +9,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- Releases: a new version number on `main` now creates its tag and release automatically; pushing a tag by hand still works
+
 ---
 
 ## [1.0.2] - 2026-12-23

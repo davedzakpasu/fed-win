@@ -19,9 +19,56 @@ permissions:
     contents: read
 
 jobs:
+    # Decides whether this run publishes a release, and under which tag:
+    #   - a pushed v* tag always does
+    #   - a push to main does if it changed the version in electron/package.json
+    version:
+        name: Check version
+        runs-on: ubuntu-latest
+        outputs:
+            tag: ${{ steps.check.outputs.tag }}
+
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  # Full history, to read the version before this push
+                  fetch-depth: 0
+
+            - name: Check version
+              id: check
+              env:
+                  BEFORE: ${{ github.event.before }}
+              run: |
+                  read_version() { node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version"; }
+                  tag="v$(read_version < electron/package.json)"
+
+                  if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+                      if [ "$tag" != "$GITHUB_REF_NAME" ]; then
+                          echo "::error::Tag $GITHUB_REF_NAME does not match $tag in electron/package.json"
+                          exit 1
+                      fi
+                  elif [ "$GITHUB_EVENT_NAME" != "push" ]; then
+                      echo "Not a push: no release"
+                      exit 0
+                  else
+                      previous="v$(git show "$BEFORE:electron/package.json" | read_version)"
+                      if [ "$tag" = "$previous" ]; then
+                          echo "Version is still $tag: no release"
+                          exit 0
+                      fi
+                      if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+                          echo "Tag $tag already exists: no release"
+                          exit 0
+                      fi
+                  fi
+
+                  echo "::notice::This run releases $tag if every build succeeds"
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
     # Packages on every run, so a broken installer build shows up before a release
     build:
         name: Build (${{ matrix.os }})
+        needs: version
         runs-on: ${{ matrix.os }}
         strategy:
             matrix:
@@ -37,17 +84,6 @@ jobs:
 
         steps:
             - uses: actions/checkout@v4
-
-            - name: Check that the tag matches package.json
-              if: github.ref_type == 'tag'
-              shell: bash
-              working-directory: electron
-              run: |
-                  version="v$(node -p "require('./package.json').version")"
-                  if [ "$version" != "$GITHUB_REF_NAME" ]; then
-                      echo "::error::Tag $GITHUB_REF_NAME does not match $version in electron/package.json"
-                      exit 1
-                  fi
 
             - name: Set up Node.js
               uses: actions/setup-node@v4
@@ -87,9 +123,11 @@ jobs:
     # Runs only when all three installers were built
     release:
         name: Release
-        if: github.ref_type == 'tag'
-        needs: build
+        if: needs.version.outputs.tag != ''
+        needs: [version, build]
         runs-on: ubuntu-latest
+        # Automatic and manual runs for the same version take turns
+        concurrency: release-${{ needs.version.outputs.tag }}
         permissions:
             contents: write
 
@@ -104,10 +142,12 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
                   GH_REPO: ${{ github.repository }}
+                  TAG: ${{ needs.version.outputs.tag }}
               run: |
                   # The release already exists if it was created on the GitHub website
-                  if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-                      gh release upload "$GITHUB_REF_NAME" installers/* --clobber
+                  if gh release view "$TAG" >/dev/null 2>&1; then
+                      gh release upload "$TAG" installers/* --clobber
                   else
-                      gh release create "$GITHUB_REF_NAME" installers/* --verify-tag --generate-notes
+                      # Creates the tag on this commit unless it was pushed by hand
+                      gh release create "$TAG" installers/* --target "$GITHUB_SHA" --generate-notes
                   fi

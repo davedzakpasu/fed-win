@@ -39,9 +39,9 @@ The CI will:
 1. Build the app with `electron-vite build`
 2. Package it with `electron-builder` on all three platforms:
    - **Windows** → `.exe` installer (NSIS)
-   - **macOS** → `.dmg`
+   - **macOS** → two `.dmg` files: `mac-arm64` (Apple Silicon) and `mac-x64` (Intel)
    - **Linux** → `.AppImage`
-3. Once all three have succeeded, publish a GitHub Release at `https://github.com/davedzakpasu/fed-win/releases` with the installers attached
+3. Once all three have succeeded, publish a GitHub Release at `https://github.com/davedzakpasu/fed-win/releases` with all the installers attached
 
 If any platform fails, nothing is published. For a temporary failure, use **Re-run failed jobs** on the workflow run.
 

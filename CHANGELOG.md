@@ -9,6 +9,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- Electron: separate macOS installers for Apple Silicon and Intel
+
 ### Changed
 - Python: `chardet` is pinned to `>=5.2.0,<6`, because results for the same file differ between major versions
 

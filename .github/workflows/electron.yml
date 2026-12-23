@@ -28,7 +28,9 @@ jobs:
                 include:
                     - os: windows-latest
                       installer: exe
-                    - os: macos-latest
+                    # Intel runner: macos-latest (Apple Silicon) jobs were dropped
+                    # for lack of capacity. It builds both architectures.
+                    - os: macos-15-intel
                       installer: dmg
                     - os: ubuntu-latest
                       installer: AppImage
@@ -60,6 +62,20 @@ jobs:
               working-directory: electron
               # The release job uploads the installers, so electron-builder must not
               run: npm run package -- --publish never
+              env:
+                  # Pull requests skip signing by default. The Apple Silicon app needs
+                  # at least an ad-hoc signature to open, so sign and check it there too.
+                  CSC_FOR_PULL_REQUEST: "true"
+
+            - name: Check macOS apps
+              if: runner.os == 'macOS'
+              working-directory: electron/dist
+              run: |
+                  ls -l *-mac-x64.dmg *-mac-arm64.dmg
+                  app="File Encoding Detector.app"
+                  lipo "mac/$app/Contents/MacOS/File Encoding Detector" -verify_arch x86_64
+                  lipo "mac-arm64/$app/Contents/MacOS/File Encoding Detector" -verify_arch arm64
+                  codesign --verify --deep --strict "mac-arm64/$app"
 
             - name: Upload installer
               uses: actions/upload-artifact@v4

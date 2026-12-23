@@ -33,7 +33,7 @@ npm run package   # Package with electron-builder → dist/
 
 Outputs:
 - **Windows**: `.exe` installer (NSIS) in `dist/`
-- **macOS**: `.dmg` in `dist/`
+- **macOS**: two `.dmg` files in `dist/`: `mac-arm64` for Apple Silicon and `mac-x64` for Intel
 - **Linux**: `.AppImage` in `dist/`
 
 ---

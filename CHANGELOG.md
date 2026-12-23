@@ -9,8 +9,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+---
+
+## [1.0.3] - 2026-12-23
+
 ### Added
 - Releases: a new version number on `main` now creates its tag and release automatically; pushing a tag by hand still works
+
+### Changed
+- Electron: upgraded from 40 to 45 for security fixes. The app now needs macOS 13 or later, and building it needs Node.js 22.12 or later
+- Python: content whose encoding cannot be determined is reported as `UNKNOWN`, like the other variants, not as an empty value
+
+### Fixed
+- Python, Node.js, Electron: binary files containing NUL bytes are reported as `UNKNOWN`, not as a guessed text encoding
+- Node.js, Electron: UTF-16 without a BOM is detected
+- Node.js, Electron: plain ASCII files are no longer reported as `ISO-8859-1`
+- Python: file names that the output encoding cannot represent no longer stop the scan
 
 ---
 

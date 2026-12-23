@@ -1,6 +1,6 @@
 {
   "name": "file-encoding-detector",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Desktop GUI to detect character encodings of files in a folder.",
   "main": "./out/main/index.js",
   "author": "davedzakpasu",
@@ -17,7 +17,7 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.0",
     "autoprefixer": "^10.4.17",
-    "electron": "^40.0.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.0.0",
     "electron-vite": "^3.0.0",
     "postcss": "^8.4.33",

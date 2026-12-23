@@ -50,7 +50,17 @@ describe("detectFile", () => {
     await writeFile(f, Buffer.from("Plain ASCII only."));
     const r = await detectFile(f);
     expect(r.error).toBeNull();
-    expect(r.encoding).not.toBeNull();
+    expect(r.encoding).toBe("ASCII");
+  });
+
+  it("detects ASCII in source files and leaves ISO-2022-JP alone", async () => {
+    const f = join(tmpDir, "ascii.json");
+    const lines = Array.from({ length: 60 }, (_, i) => `"the-option-${i}": "a description of the thing"`);
+    await writeFile(f, `{${lines.join(",\n")}}`);
+    expect((await detectFile(f)).encoding).toBe("ASCII");
+
+    await writeFile(f, Buffer.from("1b2442244224241b2842", "hex"));
+    expect((await detectFile(f)).encoding).toBe("ISO-2022-JP");
   });
 
   it("handles empty files", async () => {
@@ -85,6 +95,48 @@ describe("detectFile", () => {
       expect(r.encoding).toBe("UTF-8");
       expect(r.confidence).toBeGreaterThanOrEqual(0.8);
     }
+  });
+
+  const utf16be = (text) => Buffer.from(text, "utf16le").swap16();
+
+  it.each(["Hi", "Déjà vu, line one\r\n\tline two", "x".repeat(70_000)])(
+    "detects UTF-16 without a BOM (%#)",
+    async (text) => {
+      const f = join(tmpDir, "utf16.txt");
+      await writeFile(f, Buffer.from(text, "utf16le"));
+      expect((await detectFile(f)).encoding).toBe("UTF-16LE");
+      await writeFile(f, utf16be(text));
+      expect((await detectFile(f)).encoding).toBe("UTF-16BE");
+    },
+  );
+
+  it.each(["LE", "BE"])("detects UTF-32%s without a BOM", async (order) => {
+    const chars = [..."Déjà vu, line one\n😀"];
+    const data = Buffer.alloc(chars.length * 4);
+    chars.forEach((c, i) => data[`writeUInt32${order}`](c.codePointAt(0), i * 4));
+    const f = join(tmpDir, "utf32.txt");
+    await writeFile(f, data);
+    expect((await detectFile(f)).encoding).toBe(`UTF-32${order}`);
+  });
+
+  it("detects UTF-16 with a BOM", async () => {
+    const f = join(tmpDir, "utf16bom.txt");
+    await writeFile(f, Buffer.from("\ufeffHello world", "utf16le"));
+    expect((await detectFile(f)).encoding).toBe("UTF-16LE");
+    await writeFile(f, utf16be("\ufeffHello world"));
+    expect((await detectFile(f)).encoding).toBe("UTF-16BE");
+  });
+
+  it.each([
+    ["all byte values", Buffer.from(Array.from({ length: 2048 }, (_, i) => i % 256))],
+    ["a PNG header", Buffer.from("89504e470d0a1a0a0000000d4948445200000100", "hex")],
+    ["small 16-bit integers", Buffer.from(Array.from({ length: 398 }, (_, i) => (i % 2 ? 0 : (i / 2 + 1) % 32)))],
+    ["only zeros", Buffer.alloc(100)],
+  ])("reports %s as UNKNOWN", async (_name, data) => {
+    const f = join(tmpDir, "data.bin");
+    await writeFile(f, data);
+    const r = await detectFile(f);
+    expect(r).toMatchObject({ encoding: "UNKNOWN", confidence: null, error: null });
   });
 
   it("returns confidence between 0 and 1", async () => {

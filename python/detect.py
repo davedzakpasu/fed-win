@@ -111,6 +111,12 @@ def _auto_output_path(folder: Path, fmt: str) -> Path:
 
 def main() -> int:
     """Entry point. Returns an exit code."""
+    # File names may contain characters the output encoding lacks, for example when
+    # output is piped on Windows. Escape those instead of stopping with an error.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+
     parser = build_parser()
     args = parser.parse_args()
 

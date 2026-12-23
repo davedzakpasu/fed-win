@@ -6,9 +6,9 @@ A desktop GUI to detect character encodings of files in a folder. Built with Ele
 
 ## Requirements
 
-- Node.js `18+`
+- Node.js `22.12+`
 - npm `8+`
-- Windows 10/11, macOS, or Linux
+- Windows 10/11, macOS 13+, or Linux
 
 ---
 

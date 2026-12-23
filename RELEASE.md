@@ -1,6 +1,6 @@
 # 🚀 Release Guide
 
-Releases are automated via GitHub Actions. Pushing a version tag triggers the Electron workflow to build, package, and publish installers for Windows, macOS, and Linux.
+Releases are automated via GitHub Actions. When a new version number reaches `main`, the Electron workflow builds the Windows, macOS, and Linux installers, then creates the version tag and the GitHub Release. You can also push a version tag yourself.
 
 ---
 
@@ -16,24 +16,31 @@ npm version 1.1.0 --no-git-tag-version
 cd ..
 ```
 
-In `CHANGELOG.md`, rename `[Unreleased]` to the new version and date. Then commit both to `main`:
+In `CHANGELOG.md`, rename `[Unreleased]` to the new version and date. Then commit them:
 
 ```bash
 git add electron/package.json electron/package-lock.json CHANGELOG.md
 git commit -m "chore: bump version to 1.1.0"
-git push origin main
 ```
 
-### 2. Push a version tag
+### 2. Get the new version onto `main`
+
+Merge the commit through a pull request, or push it to `main`. **This publishes the release**: the workflow sees that the version in `electron/package.json` changed and creates the matching tag, such as `v1.1.0`. Changes that leave the version alone never release anything.
+
+#### Releasing by hand
+
+You can still push a tag yourself, for example if the automatic run failed and later commits fixed the problem:
 
 ```bash
 git tag v1.1.0
 git push origin v1.1.0
 ```
 
-This runs `.github/workflows/electron.yml` for the tag. The tag must match the version in `electron/package.json`, or the run fails before building.
+The tag must match the version in `electron/package.json`, or the run fails before building.
 
 You can also create the release and its tag on the GitHub website. The same workflow runs and adds the installers to that release, keeping your notes.
+
+If the tag already exists when a version bump reaches `main`, the automatic release is skipped.
 
 ### 3. What happens automatically
 
@@ -45,7 +52,7 @@ The CI will:
    - **Linux** → `.AppImage`
 3. Once all three have succeeded, publish a GitHub Release at `https://github.com/davedzakpasu/fed-win/releases` with all the installers attached
 
-If any platform fails, nothing is published. For a temporary failure, use **Re-run failed jobs** on the workflow run.
+If any platform fails, no installers are published and no tag is created automatically. For a temporary failure, use **Re-run failed jobs** on the workflow run.
 
 Pull requests and pushes to `main` that touch `electron/` also package the app, so installer problems show up before a release.
 

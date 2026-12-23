@@ -8,16 +8,18 @@ Releases are automated via GitHub Actions. Pushing a version tag triggers the El
 
 ### 1. Update the version number
 
-In `electron/package.json`, bump the `version` field:
+Bump the version in `electron/package.json` and its lockfile together:
 
-```json
-"version": "1.1.0"
+```bash
+cd electron
+npm version 1.1.0 --no-git-tag-version
+cd ..
 ```
 
 In `CHANGELOG.md`, rename `[Unreleased]` to the new version and date. Then commit both to `main`:
 
 ```bash
-git add electron/package.json CHANGELOG.md
+git add electron/package.json electron/package-lock.json CHANGELOG.md
 git commit -m "chore: bump version to 1.1.0"
 git push origin main
 ```

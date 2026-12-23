@@ -7,23 +7,45 @@ on:
             - ".github/workflows/electron.yml"
         branches:
             - main
+        # GitHub ignores the path filter above for tags
+        tags:
+            - "v*"
     pull_request:
         paths:
             - "electron/**"
             - ".github/workflows/electron.yml"
-    release:
-        types: [created]
+
+permissions:
+    contents: read
 
 jobs:
+    # Packages on every run, so a broken installer build shows up before a release
     build:
         name: Build (${{ matrix.os }})
         runs-on: ${{ matrix.os }}
         strategy:
             matrix:
-                os: [windows-latest, macos-latest, ubuntu-latest]
+                include:
+                    - os: windows-latest
+                      installer: exe
+                    - os: macos-latest
+                      installer: dmg
+                    - os: ubuntu-latest
+                      installer: AppImage
 
         steps:
             - uses: actions/checkout@v4
+
+            - name: Check that the tag matches package.json
+              if: github.ref_type == 'tag'
+              shell: bash
+              working-directory: electron
+              run: |
+                  version="v$(node -p "require('./package.json').version")"
+                  if [ "$version" != "$GITHUB_REF_NAME" ]; then
+                      echo "::error::Tag $GITHUB_REF_NAME does not match $version in electron/package.json"
+                      exit 1
+                  fi
 
             - name: Set up Node.js
               uses: actions/setup-node@v4
@@ -34,39 +56,42 @@ jobs:
               working-directory: electron
               run: npm ci
 
-            - name: Build
+            - name: Build and package
               working-directory: electron
-              run: npm run build
+              # The release job uploads the installers, so electron-builder must not
+              run: npm run package -- --publish never
 
+            - name: Upload installer
+              uses: actions/upload-artifact@v4
+              with:
+                  name: installer-${{ matrix.installer }}
+                  path: electron/dist/*.${{ matrix.installer }}
+                  if-no-files-found: error
+
+    # Runs only when all three installers were built
     release:
-        name: Package & Release (${{ matrix.os }})
-        if: github.event_name == 'release'
-        runs-on: ${{ matrix.os }}
-        strategy:
-            matrix:
-                os: [windows-latest, macos-latest, ubuntu-latest]
+        name: Release
+        if: github.ref_type == 'tag'
+        needs: build
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
 
         steps:
-            - uses: actions/checkout@v4
-
-            - name: Set up Node.js
-              uses: actions/setup-node@v4
+            - name: Download installers
+              uses: actions/download-artifact@v4
               with:
-                  node-version: "20.x"
+                  path: installers
+                  merge-multiple: true
 
-            - name: Install dependencies
-              working-directory: electron
-              run: npm ci
-
-            - name: Package app
-              working-directory: electron
-              run: npm run package
+            - name: Publish release
               env:
-                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-            - name: Upload release assets
-              uses: softprops/action-gh-release@v2
-              with:
-                  files: electron/dist/**
-              env:
-                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+              run: |
+                  # The release already exists if it was created on the GitHub website
+                  if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+                      gh release upload "$GITHUB_REF_NAME" installers/* --clobber
+                  else
+                      gh release create "$GITHUB_REF_NAME" installers/* --verify-tag --generate-notes
+                  fi

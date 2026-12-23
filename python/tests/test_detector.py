@@ -97,7 +97,11 @@ class TestDetectFile:
             assert detect_file(f).encoding == "UTF-8"
 
     @pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"])
-    @pytest.mark.parametrize("text", ["Hi", "Déjà vu, line one\r\n\tline two", "x" * 70_000])
+    @pytest.mark.parametrize(
+        "text",
+        ["Hi", "Déjà vu, line one\r\n\tline two", "x" * 70_000],
+        ids=["short", "accents", "over-sample-size"],
+    )
     def test_wide_encodings_without_bom(self, tmp_folder: Path, encoding: str, text: str) -> None:
         f = tmp_folder / "wide.txt"
         f.write_bytes(text.encode(encoding))

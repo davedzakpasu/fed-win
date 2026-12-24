@@ -42,10 +42,12 @@ Outputs:
 
 - 📂 Native folder picker dialog
 - 🔁 Optional recursive scan
+- ✋ Cancel a running scan and keep the results so far
+- 🔖 UTF-8 files with a byte order mark are shown as `UTF-8-BOM`
 - 🔍 Filter results by encoding, confidence threshold, or filename search
 - 📊 Sortable results table (click any column header)
 - 📈 Per-file confidence visualised as a coloured progress bar
-- 💾 Export to CSV or JSON via native save dialog
+- 💾 Export the rows shown, with filters applied, to CSV or JSON via native save dialog
 - ⚡ Live progress bar during scan
 
 ---
@@ -65,8 +67,9 @@ Renderer      →  React UI, zero direct fs access
 | Channel | Direction | Description |
 |---|---|---|
 | `scan:start` | renderer → main | Start folder scan |
+| `scan:cancel` | renderer → main | Stop the scan and keep the results so far |
 | `scan:progress` | main → renderer | Per-file progress update |
-| `scan:complete` | main → renderer | Scan finished with full results |
+| `scan:complete` | main → renderer | Scan finished or cancelled, with its results |
 | `scan:error` | main → renderer | Scan failed |
 | `export:csv` | renderer → main | Write CSV file |
 | `export:json` | renderer → main | Write JSON file |
@@ -79,4 +82,4 @@ Renderer      →  React UI, zero direct fs access
 
 - Detection is based on the first 64 KB of each file.
 - Files smaller than 4 bytes may produce unreliable results.
-- Very large folders (10,000+ files) may take 30+ seconds. A cancel button is not implemented in v1.0.
+- Very large folders (10,000+ files) may take 30+ seconds.

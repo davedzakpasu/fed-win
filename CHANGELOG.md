@@ -11,6 +11,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [1.1.0] - 2026-12-23
+
+### Added
+- Electron: a Cancel button stops a running scan and keeps the results so far
+
+### Changed
+- Electron: exports contain only the rows shown, in the same order, when filters are on. Clear the filters to export everything
+- Node.js, Electron: UTF-8 files that start with a byte order mark are reported as `UTF-8-BOM`, like in PowerShell, not as `UTF-8`
+
+### Fixed
+- Electron: closing the window during a scan stops the scan
+
+---
+
 ## [1.0.4] - 2026-12-23
 
 ### Changed

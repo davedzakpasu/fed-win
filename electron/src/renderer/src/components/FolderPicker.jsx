@@ -8,9 +8,11 @@ import { useState } from 'react';
 /**
  * @param {Object}   props
  * @param {Function} props.onScan        - Called with (folderPath, options) to start a scan.
+ * @param {Function} props.onCancel      - Called to stop the running scan.
  * @param {boolean}  props.isScanning    - True while a scan is in progress.
+ * @param {boolean}  props.isCancelling  - True after Cancel until the scan has stopped.
  */
-export default function FolderPicker({ onScan, isScanning }) {
+export default function FolderPicker({ onScan, onCancel, isScanning, isCancelling }) {
   const [folderPath, setFolderPath] = useState('');
   const [recursive, setRecursive]   = useState(false);
   const [hidden, setHidden]         = useState(false);
@@ -22,12 +24,17 @@ export default function FolderPicker({ onScan, isScanning }) {
   };
 
   const handleScan = () => {
-    if (!folderPath.trim()) return;
+    if (!folderPath.trim() || isScanning) return;
     const extensions = extFilter.trim()
       ? extFilter.split(/[,\s]+/).filter(Boolean).map(e => e.startsWith('.') ? e : `.${e}`)
       : null;
 
     onScan(folderPath.trim(), { recursive, includeHidden: hidden, extensions });
+  };
+
+  // Scan and Cancel share one spot, so the second click of a double-click would undo the first
+  const onSingleClick = (action) => (e) => {
+    if (e.detail < 2) action();
   };
 
   return (
@@ -49,13 +56,23 @@ export default function FolderPicker({ onScan, isScanning }) {
         >
           Browse…
         </button>
-        <button
-          onClick={handleScan}
-          disabled={!folderPath.trim() || isScanning}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-semibold transition-colors"
-        >
-          {isScanning ? 'Scanning…' : 'Scan'}
-        </button>
+        {isScanning ? (
+          <button
+            onClick={onSingleClick(onCancel)}
+            disabled={isCancelling}
+            className="px-4 py-2 bg-red-700 hover:bg-red-600 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-semibold transition-colors"
+          >
+            {isCancelling ? 'Cancelling…' : 'Cancel'}
+          </button>
+        ) : (
+          <button
+            onClick={onSingleClick(handleScan)}
+            disabled={!folderPath.trim()}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-semibold transition-colors"
+          >
+            Scan
+          </button>
+        )}
       </div>
 
       {/* Options row */}

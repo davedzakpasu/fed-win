@@ -75,6 +75,14 @@ function isText(text) {
 
 /**
  * @param {Buffer} buffer
+ * @returns {boolean} True if the buffer is UTF-8 text that starts with a byte order mark.
+ */
+function isUtf8WithBom(buffer) {
+  return buffer.toString('hex', 0, 3) === 'efbbbf' && isUtf8(buffer);
+}
+
+/**
+ * @param {Buffer} buffer
  * @returns {boolean} True if the buffer starts with a UTF-16 or UTF-32 byte order mark.
  */
 function hasWideBom(buffer) {
@@ -168,6 +176,10 @@ export async function detectFile(filePath) {
 
   if (buffer.includes(0) && !hasWideBom(buffer)) {
     return { path: filePath, ...detectNulContent(buffer), sizeBytes, error: null };
+  }
+
+  if (isUtf8WithBom(buffer)) {
+    return { path: filePath, encoding: 'UTF-8-BOM', confidence: 1, sizeBytes, error: null };
   }
 
   if (isAscii(buffer)) {

@@ -1,16 +1,17 @@
 /**
  * ExportButton.jsx
- * Export results to CSV or JSON via native save dialog.
+ * Export the rows shown in the table to CSV or JSON via native save dialog.
  */
 
 import { useState } from 'react';
 
 /**
  * @param {Object}  props
- * @param {Array}   props.results   - Full results array to export.
- * @param {boolean} props.disabled  - True if no results available yet.
+ * @param {Array}   props.results   - Rows to export: filtered, in table order.
+ * @param {number}  props.total     - Number of rows without filters.
  */
-export default function ExportButton({ results, disabled }) {
+export default function ExportButton({ results, total }) {
+  const disabled = results.length === 0;
   const [status, setStatus] = useState(null); // null | 'success' | 'error'
   const [message, setMessage] = useState('');
 
@@ -32,7 +33,7 @@ export default function ExportButton({ results, disabled }) {
 
     if (result.success) {
       setStatus('success');
-      setMessage(`Saved to ${filePath}`);
+      setMessage(`Saved ${results.length} row(s) to ${filePath}`);
     } else {
       setStatus('error');
       setMessage(`Export failed: ${result.error}`);
@@ -43,7 +44,9 @@ export default function ExportButton({ results, disabled }) {
 
   return (
     <div className="flex items-center gap-3">
-      <span className="text-xs text-gray-500">Export:</span>
+      <span className="text-xs text-gray-500">
+        {results.length === total ? 'Export:' : `Export filtered (${results.length}):`}
+      </span>
 
       <button
         onClick={() => handleExport('csv')}

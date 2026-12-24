@@ -97,7 +97,7 @@ def export_csv(results: Sequence[DetectionResult], output_path: Path, root: Path
         output_path: Destination file path.
         root: The scanned root folder, used to compute relative paths.
     """
-    with output_path.open("w", newline="", encoding="utf-8") as f:
+    with output_path.open("w", newline="", encoding="utf-8", errors="backslashreplace") as f:
         writer = csv.DictWriter(
             f,
             fieldnames=["path", "encoding", "confidence", "size_bytes", "error"],
@@ -146,7 +146,7 @@ def export_json(results: Sequence[DetectionResult], output_path: Path, root: Pat
             }
         )
 
-    with output_path.open("w", encoding="utf-8") as f:
+    with output_path.open("w", encoding="utf-8", errors="backslashreplace") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
 
     print(f"JSON exported → {output_path}", file=sys.stderr)

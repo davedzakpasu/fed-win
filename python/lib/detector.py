@@ -40,13 +40,49 @@ def _read_sample(path: Path) -> bytes:
     return raw[:SAMPLE_SIZE]
 
 
+# Byte order marks of the encodings whose text can contain NUL bytes
+_WIDE_BOMS = (b"\xff\xfe", b"\xfe\xff", b"\x00\x00\xfe\xff")
+
+
+def _is_text(text: str) -> bool:
+    """Return True if `text` has no control characters other than whitespace."""
+    return not any(ch < " " and ch not in "\t\n\f\r" for ch in text)
+
+
+def _detect_nul_content(raw: bytes) -> tuple[str, float | None]:
+    """Classify content with NUL bytes and no BOM as UTF-16, UTF-32, or UNKNOWN.
+
+    Only UTF-16 and UTF-32 text contains NUL bytes, so anything else is binary.
+    Mostly-Latin UTF-16 text has a NUL in every other byte: at the odd offsets
+    for little endian, at the even offsets for big endian.
+    """
+    pairs = max(1, len(raw) // 2)
+    even = raw[0::2].count(0) / pairs
+    odd = raw[1::2].count(0) / pairs
+
+    for name, high, low in (("UTF-16LE", odd, even), ("UTF-16BE", even, odd)):
+        if high >= 0.5 and low <= 0.05 and _is_text(raw[: pairs * 2].decode(name, "replace")):
+            return name, 0.80
+
+    whole_units = raw[: len(raw) // 4 * 4]
+    for name in ("UTF-32LE", "UTF-32BE"):
+        try:
+            text = whole_units.decode(name)
+        except UnicodeDecodeError:
+            continue
+        if text and _is_text(text):
+            return name, 0.80
+    return "UNKNOWN", None
+
+
 @dataclass
 class DetectionResult:
     """Result of encoding detection for a single file.
 
     Attributes:
         path: Absolute path to the file.
-        encoding: Detected encoding name, or None if detection failed.
+        encoding: Detected encoding name, "UNKNOWN" for binary or unrecognised
+            content, or None if the file could not be read.
         confidence: Confidence score between 0.0 and 1.0, or None if unavailable.
         size_bytes: File size in bytes.
         error: Error message if the file could not be read, else None.
@@ -90,10 +126,14 @@ def detect_file(path: Path) -> DetectionResult:
             error=None,
         )
 
+    if b"\x00" in raw and not raw.startswith(_WIDE_BOMS):
+        encoding, confidence = _detect_nul_content(raw)
+        return DetectionResult(path=path, encoding=encoding, confidence=confidence, size_bytes=size_bytes)
+
     # Non-ASCII text that decodes strictly as UTF-8 is almost never anything else,
     # but chardet can prefer a legacy encoding when there are few such characters.
     has_bom = raw.startswith(b"\xef\xbb\xbf")
-    if not has_bom and not raw.isascii() and b"\x00" not in raw and _is_utf8(raw):
+    if not has_bom and not raw.isascii() and _is_utf8(raw):
         return DetectionResult(path=path, encoding="UTF-8", confidence=0.99, size_bytes=size_bytes)
 
     detected = chardet.detect(raw)
@@ -103,6 +143,8 @@ def detect_file(path: Path) -> DetectionResult:
     # Normalise encoding name to uppercase for consistency
     if encoding:
         encoding = encoding.upper()
+    else:
+        encoding, confidence = "UNKNOWN", None
 
     return DetectionResult(
         path=path,

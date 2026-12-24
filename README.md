@@ -16,7 +16,7 @@
 [![Python](https://img.shields.io/badge/Python-3.9%2B-blue?logo=python&logoColor=white)](./python/)
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)](./nodejs/)
 [![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-5391FE?logo=powershell&logoColor=white)](./powershell/)
-[![Electron](https://img.shields.io/badge/Electron-40%2B-47848F?logo=electron&logoColor=white)](./electron/)
+[![Electron](https://img.shields.io/badge/Electron-45%2B-47848F?logo=electron&logoColor=white)](./electron/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
 This repository provides **four independent implementations** of the same tool, each targeting a different stack and user profile. Pick the one that fits your environment, workflow, or preference.

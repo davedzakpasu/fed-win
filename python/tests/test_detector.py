@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -94,6 +95,39 @@ class TestDetectFile:
             f = tmp_folder / f"split_{bytes_inside}.txt"
             f.write_bytes(b"a" * (SAMPLE_SIZE - bytes_inside) + encoded + b" tail")
             assert detect_file(f).encoding == "UTF-8"
+
+    @pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"])
+    @pytest.mark.parametrize(
+        "text",
+        ["Hi", "Déjà vu, line one\r\n\tline two", "x" * 70_000],
+        ids=["short", "accents", "over-sample-size"],
+    )
+    def test_wide_encodings_without_bom(self, tmp_folder: Path, encoding: str, text: str) -> None:
+        f = tmp_folder / "wide.txt"
+        f.write_bytes(text.encode(encoding))
+        assert detect_file(f).encoding == encoding.upper().replace("6-", "6").replace("2-", "2")
+
+    @pytest.mark.parametrize("encoding, expected", [("utf-16", "UTF-16"), ("utf-32", "UTF-32")])
+    def test_wide_encodings_with_bom(self, tmp_folder: Path, encoding: str, expected: str) -> None:
+        f = tmp_folder / "bom.txt"
+        f.write_bytes("Hello world".encode(encoding))
+        assert detect_file(f).encoding == expected
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            bytes(range(256)) * 8,
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x01\x00",
+            bytes(b for n in range(1, 200) for b in (n % 32, 0)),  # small 16-bit integers
+            b"\x00" * 100,
+        ],
+        ids=["all-bytes", "png", "int16", "zeros"],
+    )
+    def test_binary_is_unknown(self, tmp_folder: Path, data: bytes) -> None:
+        f = tmp_folder / "data.bin"
+        f.write_bytes(data)
+        result = detect_file(f)
+        assert (result.encoding, result.confidence, result.error) == ("UNKNOWN", None, None)
 
     def test_utf8_bom_is_still_reported(self, tmp_folder: Path) -> None:
         f = tmp_folder / "bom.txt"
@@ -183,7 +217,26 @@ class TestIterFiles:
 # exporter.py tests
 # ---------------------------------------------------------------------------
 
+class TestCli:
+    def test_file_name_outside_output_encoding(self, tmp_folder: Path) -> None:
+        (tmp_folder / "こんにちは.txt").write_text("x")
+        script = Path(__file__).parent.parent / "detect.py"
+        env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+        run = subprocess.run([sys.executable, str(script), str(tmp_folder)], capture_output=True, env=env)
+        assert run.returncode == 0, run.stderr
+        assert b"\\u3053" in run.stdout
+        assert b"1 file(s) scanned" in run.stdout
+
+
 class TestExporters:
+    def test_undecodable_file_name(self, tmp_folder: Path) -> None:
+        # Linux represents bytes that are not valid UTF-8 in a name as lone surrogates
+        results = [DetectionResult(path=tmp_folder / "bad\udcff.txt", encoding="ASCII", confidence=1.0, size_bytes=1)]
+        export_csv(results, tmp_folder / "out.csv", root=tmp_folder)
+        export_json(results, tmp_folder / "out.json", root=tmp_folder)
+        data = json.loads((tmp_folder / "out.json").read_text(encoding="utf-8"))
+        assert data[0]["path"] == "bad\udcff.txt"
+
     def _make_results(self, tmp_folder: Path) -> list[DetectionResult]:
         f1 = tmp_folder / "a.txt"
         f1.write_text("hello", encoding="utf-8")

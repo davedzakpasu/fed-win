@@ -36,6 +36,7 @@ export default function FolderPicker({ onScan, isScanning }) {
       <div className="flex gap-2">
         <input
           type="text"
+          aria-label="Folder path"
           value={folderPath}
           onChange={e => setFolderPath(e.target.value)}
           placeholder="C:\path\to\folder  or  /home/user/project"
@@ -79,7 +80,7 @@ export default function FolderPicker({ onScan, isScanning }) {
           Include hidden
         </label>
 
-        <div className="flex items-center gap-2">
+        <label className="flex items-center gap-2">
           <span className="text-gray-500">Extensions:</span>
           <input
             type="text"
@@ -88,7 +89,7 @@ export default function FolderPicker({ onScan, isScanning }) {
             placeholder=".txt .csv .log"
             className="w-36 bg-gray-800 border border-gray-600 rounded px-2 py-1 text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-blue-500"
           />
-        </div>
+        </label>
       </div>
     </div>
   );

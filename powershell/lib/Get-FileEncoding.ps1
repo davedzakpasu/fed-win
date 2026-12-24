@@ -2,6 +2,10 @@
 # Encoding detection logic: BOM → .NET StreamReader → heuristic fallback.
 # Part of the File Encoding Detector project.
 
+# ISO-8859-1 maps every byte to the character with the same value, so byte patterns
+# can be checked with regular expressions
+$latin1 = [System.Text.Encoding]::GetEncoding(28591)
+
 <#
 .SYNOPSIS
     Returns the detected encoding of a single file.
@@ -36,7 +40,8 @@ function Get-FileEncoding {
 
         # --- File accessibility check ---
         try {
-            $fileInfo = Get-Item -LiteralPath $FilePath -ErrorAction Stop
+            # -Force: without it, files with the Windows hidden attribute are not found
+            $fileInfo = Get-Item -LiteralPath $FilePath -Force -ErrorAction Stop
             $result.SizeBytes = $fileInfo.Length
         }
         catch {
@@ -58,7 +63,7 @@ function Get-FileEncoding {
             $buffer = New-Object byte[] $sampleSize
             $bytesRead = $stream.Read($buffer, 0, $sampleSize)
             $stream.Close()
-            $buffer = $buffer[0..($bytesRead - 1)]
+            if ($bytesRead -lt $sampleSize) { [Array]::Resize([ref]$buffer, $bytesRead) }
         }
         catch {
             $result.Error = $_.Exception.Message
@@ -187,49 +192,19 @@ function Get-HeuristicEncoding {
         return Get-NulByteEncoding -Buffer $Buffer
     }
 
-    $isAscii    = $true
-    $isUtf8     = $true
-    $i          = 0
-    $len        = $Buffer.Length
-
-    while ($i -lt $len) {
-        $b = $Buffer[$i]
-
-        if ($b -gt 0x7F) {
-            $isAscii = $false
-
-            # Determine expected continuation bytes
-            if ($b -ge 0xC2 -and $b -le 0xDF) { $extra = 1 }
-            elseif ($b -ge 0xE0 -and $b -le 0xEF) { $extra = 2 }
-            elseif ($b -ge 0xF0 -and $b -le 0xF4) { $extra = 3 }
-            else {
-                # Invalid UTF-8 lead byte
-                $isUtf8 = $false
-                break
-            }
-
-            # Validate continuation bytes
-            for ($j = 1; $j -le $extra; $j++) {
-                if (($i + $j) -ge $len) {
-                    if (-not $Truncated) { $isUtf8 = $false }
-                    break
-                }
-                $cont = $Buffer[$i + $j]
-                if (($cont -band 0xC0) -ne 0x80) { $isUtf8 = $false; break }
-            }
-
-            if (-not $isUtf8) { break }
-            $i += $extra
-        }
-
-        $i++
-    }
-
-    if ($isAscii) {
+    # .NET checks whole buffers far faster than a PowerShell loop over the bytes
+    if (-not [regex]::IsMatch($latin1.GetString($Buffer), '[^\x00-\x7F]')) {
         return [PSCustomObject]@{ Encoding = 'ASCII'; Confidence = 0.95 }
     }
-    if ($isUtf8) {
+
+    # A strict decoder ignores a character cut off at the end until it is flushed
+    $decoder = (New-Object System.Text.UTF8Encoding($false, $true)).GetDecoder()
+    try {
+        [void]$decoder.GetCharCount($Buffer, 0, $Buffer.Length, (-not $Truncated))
         return [PSCustomObject]@{ Encoding = 'UTF-8'; Confidence = 0.60 }
+    }
+    catch [System.Text.DecoderFallbackException] {
+        Write-Verbose 'Not valid UTF-8'
     }
     return Get-WesternEncoding -Buffer $Buffer
 }
@@ -256,15 +231,15 @@ function Get-NulByteEncoding {
         [byte[]]$Buffer
     )
 
-    $evenNuls = 0
-    $oddNuls  = 0
-    for ($i = 0; $i -lt $Buffer.Length; $i++) {
-        if ($Buffer[$i] -eq 0) {
-            if ($i % 2) { $oddNuls++ } else { $evenNuls++ }
-        }
-    }
+    $pairs = [int][Math]::Floor($Buffer.Length / 2)
+    if ($pairs -eq 0) { return [PSCustomObject]@{ Encoding = 'UNKNOWN'; Confidence = $null } }
 
-    $pairs = [Math]::Max(1, [Math]::Floor($Buffer.Length / 2))
+    # In a byte pair read as one UTF-16 unit, a NUL high byte gives a value below 0x100
+    $asLittle = [System.Text.Encoding]::Unicode.GetString($Buffer, 0, $pairs * 2)
+    $asBig    = [System.Text.Encoding]::BigEndianUnicode.GetString($Buffer, 0, $pairs * 2)
+    $oddNuls  = $asLittle.Length - [regex]::Replace($asLittle, '[\x00-\xFF]+', '').Length
+    $evenNuls = $asBig.Length - [regex]::Replace($asBig, '[\x00-\xFF]+', '').Length
+
     if ($oddNuls / $pairs -ge 0.5 -and $evenNuls / $pairs -le 0.05) {
         return [PSCustomObject]@{ Encoding = 'UTF-16-LE'; Confidence = 0.60 }
     }
@@ -299,21 +274,13 @@ function Get-WesternEncoding {
 
     $unknown = [PSCustomObject]@{ Encoding = 'UNKNOWN'; Confidence = $null }
 
-    $high  = 0
-    $hasC1 = $false
-    foreach ($b in $Buffer) {
-        if ($b -ge 0x80) {
-            $high++
-            if ($b -le 0x9F) {
-                # Not assigned in Windows-1252
-                if ($b -in 0x81, 0x8D, 0x8F, 0x90, 0x9D) { return $unknown }
-                $hasC1 = $true
-            }
-        }
-        elseif ($b -eq 0x7F -or ($b -lt 0x20 -and $b -notin 0x09, 0x0A, 0x0C, 0x0D)) {
-            return $unknown
-        }
-    }
+    $text = $latin1.GetString($Buffer)
+
+    # Control characters, or bytes not assigned in Windows-1252
+    if ([regex]::IsMatch($text, '[\x00-\x08\x0B\x0E-\x1F\x7F\x81\x8D\x8F\x90\x9D]')) { return $unknown }
+
+    $high  = $text.Length - [regex]::Replace($text, '[\x80-\xFF]+', '').Length
+    $hasC1 = [regex]::IsMatch($text, '[\x80-\x9F]')
 
     if ($high / $Buffer.Length -gt 0.3) { return $unknown }
 

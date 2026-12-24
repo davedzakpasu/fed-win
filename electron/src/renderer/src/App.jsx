@@ -218,8 +218,12 @@ export default function App() {
       {/* Empty state */}
       {!isScanning && results.length === 0 && !scanError && (
         <div className="flex-1 flex flex-col items-center justify-center text-gray-600 text-sm gap-2">
-          <span className="text-4xl">📂</span>
-          <span>Select a folder and press Scan to get started.</span>
+          <span className="text-4xl" aria-hidden="true">📂</span>
+          <span role="status">
+            {scanDuration === null
+              ? 'Select a folder and press Scan to get started.'
+              : 'No files found that match the scan options.'}
+          </span>
         </div>
       )}
 

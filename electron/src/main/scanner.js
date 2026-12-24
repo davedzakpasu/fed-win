@@ -108,22 +108,20 @@ async function collectFiles(rootDir, opts = {}) {
 
       if (entry.isDirectory()) {
         if (!recursive) continue;
-        if (!includeHidden && entry.name.startsWith('.')) continue;
-        if (EXCLUDED_DIRS.has(entry.name)) continue;
+        if (!includeHidden && (entry.name.startsWith('.') || EXCLUDED_DIRS.has(entry.name))) continue;
         await walk(fullPath);
         continue;
       }
 
       if (!entry.isFile()) continue;
 
-      // Hidden
-      if (!includeHidden && entry.name.startsWith('.')) continue;
-
-      // Excluded names / exts
-      if (EXCLUDED_FILES.has(entry.name)) continue;
       const dotIdx = entry.name.lastIndexOf('.');
       const ext = dotIdx >= 0 ? entry.name.slice(dotIdx).toLowerCase() : '';
-      if (EXCLUDED_EXTS.has(ext)) continue;
+
+      // Hidden and excluded files
+      if (!includeHidden &&
+          (entry.name.startsWith('.') || EXCLUDED_FILES.has(entry.name) || EXCLUDED_EXTS.has(ext))) continue;
+
       if (extSet && !extSet.has(ext)) continue;
 
       // Size filter

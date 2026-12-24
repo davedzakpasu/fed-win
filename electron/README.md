@@ -15,8 +15,8 @@ A desktop GUI to detect character encodings of files in a folder. Built with Ele
 ## Install & run (development)
 
 ```bash
-git clone https://github.com/your-org/file-encoding-detector.git
-cd file-encoding-detector/electron
+git clone https://github.com/davedzakpasu/fed-win.git
+cd fed-win/electron
 
 npm install
 npm run dev

@@ -206,6 +206,19 @@ describe("collectFiles", () => {
     const files = await collectFiles(scanRoot, { recursive: true });
     expect(files.every((f) => !f.includes("node_modules"))).toBe(true);
   });
+
+  it("includes default exclusions when hidden files are enabled", async () => {
+    const root = join(tmpDir, "excluded");
+    const names = [join(".git", "config"), "Thumbs.db", "mod.pyc", join("node_modules", "pkg.js")];
+    for (const name of names) {
+      await mkdir(join(root, name, ".."), { recursive: true });
+      await writeFile(join(root, name), "x");
+    }
+
+    expect(await collectFiles(root, { recursive: true })).toEqual([]);
+    const files = await collectFiles(root, { recursive: true, includeHidden: true });
+    expect(files.map((f) => relative(root, f)).sort()).toEqual(names.sort());
+  });
 });
 
 // ---------------------------------------------------------------------------

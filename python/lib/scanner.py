@@ -31,7 +31,7 @@ def iter_files(
     Args:
         root: Directory to scan.
         recursive: If True, descend into subdirectories.
-        include_hidden: If True, include hidden files and system folders.
+        include_hidden: If True, include everything that is excluded by default.
         extensions: If provided, only yield files with these extensions (e.g. ['.txt', '.csv']).
             Extensions are matched case-insensitively.
         min_size: Skip files smaller than this many bytes.
@@ -43,20 +43,15 @@ def iter_files(
     extensions_lower = {ext.lower() if ext.startswith(".") else f".{ext.lower()}" for ext in extensions} if extensions else None
 
     def _should_skip_dir(d: Path) -> bool:
-        name = d.name
-        if not include_hidden and name.startswith("."):
-            return True
-        if name in DEFAULT_EXCLUDED_DIRS:
-            return True
-        return False
+        return not include_hidden and (d.name.startswith(".") or d.name in DEFAULT_EXCLUDED_DIRS)
 
     def _should_skip_file(f: Path) -> bool:
         name = f.name
-        if not include_hidden and name.startswith("."):
-            return True
-        if name in DEFAULT_EXCLUDED_FILES:
-            return True
-        if f.suffix.lower() in DEFAULT_EXCLUDED_SUFFIXES:
+        if not include_hidden and (
+            name.startswith(".")
+            or name in DEFAULT_EXCLUDED_FILES
+            or f.suffix.lower() in DEFAULT_EXCLUDED_SUFFIXES
+        ):
             return True
         if extensions_lower and f.suffix.lower() not in extensions_lower:
             return True

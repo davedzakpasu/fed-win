@@ -15,8 +15,8 @@ Detect the character encoding of every file in a folder, from the command line.
 
 ```bash
 # 1. Clone the repo (or download just this folder)
-git clone https://github.com/your-org/file-encoding-detector.git
-cd file-encoding-detector/python
+git clone https://github.com/davedzakpasu/fed-win.git
+cd fed-win/python
 
 # 2. (Recommended) Create a virtual environment
 python -m venv .venv
@@ -63,7 +63,7 @@ python detect.py ./project --output csv --file results.csv
 | `--recursive` | `-r` | off | Scan subdirectories |
 | `--output` | `-o` | `console` | Output format: `console`, `csv`, `json` |
 | `--file` | `-f` | auto | Output file path for CSV/JSON |
-| `--hidden` | | off | Include hidden files and system folders |
+| `--hidden` | | off | Include everything skipped by default: hidden files, `.git`, `node_modules`, `*.pyc`, `Thumbs.db` and similar |
 | `--ext` | | all | Only scan files with given extension(s) |
 | `--min-size` | | `0` | Skip files smaller than N bytes |
 | `--max-size` | | none | Skip files larger than N bytes |

@@ -57,11 +57,12 @@ $libPath = Join-Path $PSScriptRoot 'lib'
 
 $resolvedFolder = Resolve-Path -LiteralPath $Folder -ErrorAction SilentlyContinue
 if (-not $resolvedFolder) {
-    Write-Error "Folder not found: $Folder"
+    # Continue: with ErrorActionPreference Stop the script would end here with exit code 1
+    Write-Error "Folder not found: $Folder" -ErrorAction Continue
     exit 2
 }
 if (-not (Test-Path -LiteralPath $resolvedFolder -PathType Container)) {
-    Write-Error "Path is not a directory: $resolvedFolder"
+    Write-Error "Path is not a directory: $resolvedFolder" -ErrorAction Continue
     exit 2
 }
 
@@ -98,19 +99,19 @@ function Get-TargetFiles {
         ErrorAction = 'SilentlyContinue'
     }
     if ($Recurse) { $getChildParams['Recurse'] = $true }
+    # Without -Force, items with the Windows hidden attribute are never listed
+    if ($Hidden) { $getChildParams['Force'] = $true }
 
     Get-ChildItem @getChildParams | Where-Object {
         $f = $_
 
-        # Hidden files
-        if (-not $Hidden -and $f.Name.StartsWith('.')) { return $false }
-        if (-not $Hidden -and ($f.Attributes -band [System.IO.FileAttributes]::Hidden)) { return $false }
-
-        # Excluded filenames
-        if ($excludedFiles -contains $f.Name) { return $false }
-
-        # Excluded extensions
-        if ($excludedExts -contains $f.Extension.ToLower()) { return $false }
+        # Hidden and excluded files
+        if (-not $Hidden) {
+            if ($f.Name.StartsWith('.')) { return $false }
+            if ($f.Attributes -band [System.IO.FileAttributes]::Hidden) { return $false }
+            if ($excludedFiles -contains $f.Name) { return $false }
+            if ($excludedExts -contains $f.Extension.ToLower()) { return $false }
+        }
 
         # Extension filter
         if ($extFilter.Count -gt 0 -and $extFilter -notcontains $f.Extension.ToLower()) { return $false }
@@ -119,12 +120,12 @@ function Get-TargetFiles {
         if ($f.Length -lt $MinSize) { return $false }
         if ($MaxSize -gt 0 -and $f.Length -gt $MaxSize) { return $false }
 
-        # Excluded dirs (check every folder between the scanned root and the file)
-        if ($Recurse) {
+        # Hidden and excluded dirs (check every folder between the scanned root and the file)
+        if ($Recurse -and -not $Hidden) {
             $relativeDir = Get-RelativePath -FullPath $f.DirectoryName -Root $rootPath
             foreach ($seg in ($relativeDir -split '[\\/]')) {
                 if ($excludedDirs -contains $seg) { return $false }
-                if (-not $Hidden -and $seg.StartsWith('.')) { return $false }
+                if ($seg.StartsWith('.')) { return $false }
             }
         }
 
@@ -170,7 +171,7 @@ switch ($Output) {
             Export-ResultsCsv -Results $results -OutputPath $outPath -RootPath $rootPath
         }
         catch {
-            Write-Error "Could not write CSV: $_"
+            Write-Error "Could not write CSV: $_" -ErrorAction Continue
             exit 3
         }
         Write-ResultsTable -Results $results -RootPath $rootPath
@@ -181,11 +182,13 @@ switch ($Output) {
             Export-ResultsJson -Results $results -OutputPath $outPath -RootPath $rootPath
         }
         catch {
-            Write-Error "Could not write JSON: $_"
+            Write-Error "Could not write JSON: $_" -ErrorAction Continue
             exit 3
         }
         Write-ResultsTable -Results $results -RootPath $rootPath
     }
 }
+
+exit 0
 
 exit 0

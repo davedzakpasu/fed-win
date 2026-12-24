@@ -29,7 +29,7 @@ export default function FilterBar({
   return (
     <div className="flex flex-wrap items-center gap-4 text-sm text-gray-400 bg-gray-900 border border-gray-700 rounded-lg px-4 py-3">
       {/* Text search */}
-      <div className="flex items-center gap-2">
+      <label className="flex items-center gap-2">
         <span className="text-gray-500">Search:</span>
         <input
           type="text"
@@ -38,10 +38,10 @@ export default function FilterBar({
           placeholder="filename or path…"
           className="w-44 bg-gray-800 border border-gray-600 rounded px-2 py-1 text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-blue-500"
         />
-      </div>
+      </label>
 
       {/* Encoding filter */}
-      <div className="flex items-center gap-2">
+      <label className="flex items-center gap-2">
         <span className="text-gray-500">Encoding:</span>
         <select
           value={filterEncoding}
@@ -53,10 +53,10 @@ export default function FilterBar({
             <option key={enc} value={enc}>{enc}</option>
           ))}
         </select>
-      </div>
+      </label>
 
       {/* Confidence threshold */}
-      <div className="flex items-center gap-2">
+      <label className="flex items-center gap-2">
         <span className="text-gray-500">Min confidence:</span>
         <input
           type="range"
@@ -68,7 +68,7 @@ export default function FilterBar({
           className="w-24 accent-blue-500"
         />
         <span className="w-10 text-xs text-gray-300">{filterConfidence}%</span>
-      </div>
+      </label>
 
       {/* Result count */}
       <div className="ml-auto text-xs text-gray-500">

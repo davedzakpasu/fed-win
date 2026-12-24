@@ -5,8 +5,9 @@
  *
  * IPC channels (see IMPLEMENTATION.md §Electron IPC API surface):
  *   scan:start      renderer → main  { path, options }
+ *   scan:cancel     renderer → main  (no payload; scan:complete follows)
  *   scan:progress   main → renderer  { file, result, done, total }
- *   scan:complete   main → renderer  { results, duration }
+ *   scan:complete   main → renderer  { results, duration, total, cancelled }
  *   scan:error      main → renderer  { message }
  *   export:csv      renderer → main  { results, filePath }  → { success, error }
  *   export:json     renderer → main  { results, filePath }  → { success, error }
@@ -22,32 +23,49 @@ import { scanFolder } from './scanner.js';
  * replies to the window that sent the request rather than to a fixed window.
  */
 export function registerIpcHandlers() {
+  /** Running scan per window: webContents id → AbortController */
+  const scans = new Map();
 
   // -------------------------------------------------------------------------
   // scan:start — begin folder scan, stream progress events back to renderer
   // -------------------------------------------------------------------------
   ipcMain.on('scan:start', async (event, { path: folderPath, options }) => {
     const { sender } = event;
+    const { id } = sender;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+
+    // A window runs one scan at a time; closing the window ends its scan
+    scans.get(id)?.abort();
+    scans.set(id, controller);
+    sender.once('destroyed', stop);
+
+    // Fire-and-forget, and only for the window's current scan
+    const send = (channel, data) => {
+      if (!sender.isDestroyed() && scans.get(id) === controller) sender.send(channel, data);
+    };
+
     try {
-      const { results, duration } = await scanFolder(
+      const outcome = await scanFolder(
         folderPath,
         options ?? {},
-        (progress) => {
-          // Fire-and-forget progress update to renderer
-          if (!sender.isDestroyed()) {
-            sender.send('scan:progress', progress);
-          }
-        }
+        (progress) => send('scan:progress', progress),
+        controller.signal
       );
-
-      if (!sender.isDestroyed()) {
-        sender.send('scan:complete', { results, duration });
-      }
+      send('scan:complete', outcome);
     } catch (err) {
-      if (!sender.isDestroyed()) {
-        sender.send('scan:error', { message: err.message });
-      }
+      send('scan:error', { message: err.message });
+    } finally {
+      if (!sender.isDestroyed()) sender.removeListener('destroyed', stop);
+      if (scans.get(id) === controller) scans.delete(id);
     }
+  });
+
+  // -------------------------------------------------------------------------
+  // scan:cancel — stop the window's scan; it still completes, with partial results
+  // -------------------------------------------------------------------------
+  ipcMain.on('scan:cancel', (event) => {
+    scans.get(event.sender.id)?.abort();
   });
 
   // -------------------------------------------------------------------------

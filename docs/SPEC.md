@@ -57,6 +57,8 @@ Each file in the result must include:
 | `size_bytes` | `integer` | File size in bytes |
 | `error` | `string \| null` | Error message if the file could not be read, else `null` |
 
+UTF-8 content that starts with a byte order mark is distinguished from plain UTF-8: `UTF-8-BOM` in PowerShell, Node.js and Electron, and `UTF-8-SIG` (Python's own name for it) in Python.
+
 ### 3.3 Unreadable files
 
 - Files that cannot be opened (permissions, binary-only, etc.) must **not crash** the tool.

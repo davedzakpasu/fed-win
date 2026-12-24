@@ -16,6 +16,11 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.send('scan:start', { path, options });
   },
 
+  /** Stop the running scan. onComplete still fires, with the results so far. */
+  cancelScan: () => {
+    ipcRenderer.send('scan:cancel');
+  },
+
   /** Register a callback for per-file progress updates. */
   onProgress: (callback) => {
     ipcRenderer.on('scan:progress', (_event, data) => callback(data));
@@ -31,7 +36,7 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('scan:error', (_event, data) => callback(data));
   },
 
-  /** Remove all scan-related listeners (call before re-scanning). */
+  /** Remove all scan-related listeners (call on unmount). */
   removeAllScanListeners: () => {
     ipcRenderer.removeAllListeners('scan:progress');
     ipcRenderer.removeAllListeners('scan:complete');

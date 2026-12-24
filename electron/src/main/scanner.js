@@ -82,9 +82,10 @@ const EXCLUDED_EXTS  = new Set(['.pyc', '.pyo']);
  *
  * @param {string}      rootDir
  * @param {ScanOptions} opts
+ * @param {AbortSignal} [signal] - Stops collecting when aborted.
  * @returns {Promise<string[]>}
  */
-async function collectFiles(rootDir, opts = {}) {
+async function collectFiles(rootDir, opts = {}, signal) {
   const { recursive = false, includeHidden = false, extensions = null, minSize = 0, maxSize = null } = opts;
 
   const extSet = extensions
@@ -102,6 +103,7 @@ async function collectFiles(rootDir, opts = {}) {
     }
 
     for (const entry of entries) {
+      if (signal?.aborted) return;
       const fullPath = join(dir, entry.name);
 
       if (entry.isSymbolicLink()) continue;
@@ -160,6 +162,14 @@ function isAscii(buffer) {
  */
 function isText(text) {
   return !/[\x00-\x08\x0b\x0e-\x1f]/.test(text);
+}
+
+/**
+ * @param {Buffer} buffer
+ * @returns {boolean} True if the buffer is UTF-8 text that starts with a byte order mark.
+ */
+function isUtf8WithBom(buffer) {
+  return buffer.toString('hex', 0, 3) === 'efbbbf' && isUtf8(buffer);
 }
 
 /**
@@ -245,6 +255,10 @@ async function detectFile(filePath) {
     return { path: filePath, ...detectNulContent(buffer), sizeBytes, error: null };
   }
 
+  if (isUtf8WithBom(buffer)) {
+    return { path: filePath, encoding: 'UTF-8-BOM', confidence: 1, sizeBytes, error: null };
+  }
+
   if (isAscii(buffer)) {
     return { path: filePath, encoding: 'ASCII', confidence: 1, sizeBytes, error: null };
   }
@@ -288,20 +302,22 @@ async function assertReadableFolder(rootDir) {
 
 /**
  * Scan a folder and stream results via a progress callback.
+ * Aborting the signal stops after the current file and keeps the results so far.
  *
  * @param {string}                      rootDir
  * @param {ScanOptions}                 opts
  * @param {(progress: object) => void}  onProgress  - Called per file.
- * @returns {Promise<{ results: FileResult[], duration: number }>}
+ * @param {AbortSignal}                 [signal]
+ * @returns {Promise<{ results: FileResult[], duration: number, total: number, cancelled: boolean }>}
  */
-export async function scanFolder(rootDir, opts, onProgress) {
+export async function scanFolder(rootDir, opts, onProgress, signal) {
   const start = Date.now();
   await assertReadableFolder(rootDir);
-  const files = await collectFiles(rootDir, opts);
+  const files = await collectFiles(rootDir, opts, signal);
   const total = files.length;
   const results = [];
 
-  for (let i = 0; i < files.length; i++) {
+  for (let i = 0; i < files.length && !signal?.aborted; i++) {
     const result = await detectFile(files[i]);
     // Make path relative for display
     result.path = relative(rootDir, result.path);
@@ -309,5 +325,5 @@ export async function scanFolder(rootDir, opts, onProgress) {
     onProgress({ file: result.path, result, done: i + 1, total });
   }
 
-  return { results, duration: Date.now() - start };
+  return { results, duration: Date.now() - start, total, cancelled: signal?.aborted ?? false };
 }

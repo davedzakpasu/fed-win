@@ -1,6 +1,6 @@
 {
   "name": "file-encoding-detector",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "description": "Desktop GUI to detect character encodings of files in a folder.",
   "main": "./out/main/index.js",
   "author": "davedzakpasu",

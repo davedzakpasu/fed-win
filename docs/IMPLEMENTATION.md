@@ -190,8 +190,9 @@ electron/
 | Channel | Direction | Payload | Response |
 |---|---|---|---|
 | `scan:start` | renderer → main | `{ path, options }` | — |
+| `scan:cancel` | renderer → main | — | `scan:complete` with partial results |
 | `scan:progress` | main → renderer | `{ file, result, total, done }` | — |
-| `scan:complete` | main → renderer | `{ results, duration }` | — |
+| `scan:complete` | main → renderer | `{ results, duration, total, cancelled }` | — |
 | `scan:error` | main → renderer | `{ message }` | — |
 | `export:csv` | renderer → main | `{ results, filePath }` | `{ success, error }` |
 | `export:json` | renderer → main | `{ results, filePath }` | `{ success, error }` |

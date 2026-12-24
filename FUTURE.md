@@ -24,11 +24,6 @@ Notify users in-app when a new version is available and offer a one-click update
 
 ## 🖥️ Electron UX
 
-### Cancel button
-Allow users to stop a scan mid-way on large folders.
-- Add a `scan:cancel` IPC channel.
-- Main process checks a cancellation flag between file detections.
-
 ### Copy to clipboard on row click
 Click any row in the results table to copy the file path to the clipboard.
 - Use Electron's `clipboard` API via IPC or expose via `contextBridge`.

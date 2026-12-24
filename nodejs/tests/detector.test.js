@@ -128,6 +128,25 @@ describe("detectFile", () => {
   });
 
   it.each([
+    ["ASCII text", "Hello world"],
+    ["accents", "Déjà vu"],
+    ["a character across the sample limit", "a".repeat(65_532) + "é tail"],
+    ["nothing else", ""],
+  ])("reports UTF-8 with a BOM and %s as UTF-8-BOM", async (_name, text) => {
+    const f = join(tmpDir, "utf8bom.txt");
+    await writeFile(f, "\ufeff" + text);
+    expect(await detectFile(f)).toMatchObject({ encoding: "UTF-8-BOM", confidence: 1 });
+    await writeFile(f, text + "é");
+    expect((await detectFile(f)).encoding).toBe("UTF-8");
+  });
+
+  it("does not report invalid UTF-8 after a BOM as UTF-8-BOM", async () => {
+    const f = join(tmpDir, "badbom.txt");
+    await writeFile(f, Buffer.from("efbbbf636166e920626f6e", "hex"));
+    expect((await detectFile(f)).encoding).not.toBe("UTF-8-BOM");
+  });
+
+  it.each([
     ["all byte values", Buffer.from(Array.from({ length: 2048 }, (_, i) => i % 256))],
     ["a PNG header", Buffer.from("89504e470d0a1a0a0000000d4948445200000100", "hex")],
     ["small 16-bit integers", Buffer.from(Array.from({ length: 398 }, (_, i) => (i % 2 ? 0 : (i / 2 + 1) % 32)))],

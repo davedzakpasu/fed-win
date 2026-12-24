@@ -37,6 +37,8 @@ export default function App() {
   const [results, setResults]         = useState([]);
   const [scanError, setScanError]     = useState(null);
   const [scanDuration, setScanDuration] = useState(null);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelledTotal, setCancelledTotal] = useState(null); // files found, if the scan was cancelled
 
   // Filter state
   const [filterText, setFilterText]           = useState('');
@@ -56,9 +58,10 @@ export default function App() {
       setProgress({ done, total });
     });
 
-    window.api.onComplete(({ results: newResults, duration }) => {
+    window.api.onComplete(({ results: newResults, duration, total, cancelled }) => {
       setResults(newResults);
       setScanDuration(duration);
+      setCancelledTotal(cancelled ? total : null);
       setIsScanning(false);
       setProgress(null);
     });
@@ -80,27 +83,18 @@ export default function App() {
     setResults([]);
     setScanError(null);
     setScanDuration(null);
+    setCancelledTotal(null);
+    setIsCancelling(false);
     setFilterText('');
     setFilterEncoding('');
     setFilterConfidence(0);
     setIsScanning(true);
-    window.api.removeAllScanListeners();
-
-    // Re-register listeners before starting (in case of re-scan)
-    window.api.onProgress(({ done, total }) => setProgress({ done, total }));
-    window.api.onComplete(({ results: r, duration }) => {
-      setResults(r);
-      setScanDuration(duration);
-      setIsScanning(false);
-      setProgress(null);
-    });
-    window.api.onError(({ message }) => {
-      setScanError(message);
-      setIsScanning(false);
-      setProgress(null);
-    });
-
     window.api.startScan(folderPath, options);
+  }, []);
+
+  const handleCancel = useCallback(() => {
+    setIsCancelling(true);
+    window.api.cancelScan();
   }, []);
 
   // -------------------------------------------------------------------------
@@ -165,7 +159,12 @@ export default function App() {
       </div>
 
       {/* Folder picker + options */}
-      <FolderPicker onScan={handleScan} isScanning={isScanning} />
+      <FolderPicker
+        onScan={handleScan}
+        onCancel={handleCancel}
+        isScanning={isScanning}
+        isCancelling={isCancelling}
+      />
 
       {/* Progress bar */}
       {isScanning && progress && (
@@ -187,6 +186,13 @@ export default function App() {
       {scanError && (
         <div className="bg-red-900/40 border border-red-700 rounded px-4 py-2 text-sm text-red-300">
           ✗ {scanError}
+        </div>
+      )}
+
+      {/* Partial results notice */}
+      {cancelledTotal !== null && results.length > 0 && (
+        <div role="status" className="bg-yellow-900/30 border border-yellow-700 rounded px-4 py-2 text-sm text-yellow-200">
+          Scan cancelled. Showing the first {results.length} of {cancelledTotal} file(s).
         </div>
       )}
 
@@ -222,7 +228,9 @@ export default function App() {
           <span role="status">
             {scanDuration === null
               ? 'Select a folder and press Scan to get started.'
-              : 'No files found that match the scan options.'}
+              : cancelledTotal !== null
+                ? 'Scan cancelled before any files were read.'
+                : 'No files found that match the scan options.'}
           </span>
         </div>
       )}
@@ -230,7 +238,7 @@ export default function App() {
       {/* Bottom bar with export */}
       {results.length > 0 && (
         <div className="flex items-center justify-between border-t border-gray-800 pt-3">
-          <ExportButton results={results} disabled={isScanning || results.length === 0} />
+          <ExportButton results={filteredResults} total={results.length} />
           <span className="text-xs text-gray-600">
             Showing {filteredResults.length} of {results.length}
           </span>

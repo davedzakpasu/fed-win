@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 import chardet
+from chardet.universaldetector import UniversalDetector
 
 # Number of bytes read for detection (64 KB is sufficient for most files)
 SAMPLE_SIZE = 65_536
@@ -40,8 +42,48 @@ def _read_sample(path: Path) -> bytes:
     return raw[:SAMPLE_SIZE]
 
 
+# chardet's time grows with its input, and these amounts give the same answers as
+# the whole sample: at least this many bytes, with this many non-ASCII ones.
+_CHARDET_MIN_BYTES = 8_192
+_CHARDET_MIN_HIGH_BYTES = 250
+_HIGH_BYTES = bytes(range(0x80, 0x100))
+
+
+def _chardet_input(raw: bytes) -> bytes:
+    """Return the part of `raw` that chardet needs to recognise a legacy encoding.
+
+    It starts at the first line with a non-ASCII byte, because plain ASCII
+    before that says nothing about the encoding.
+    """
+    first = re.search(rb"[\x80-\xff]", raw)
+    if not first or raw.startswith(_BOMS):
+        return raw
+
+    start = raw.rfind(b"\n", 0, first.start()) + 1
+    end = start
+    high = 0
+    while end < len(raw) and (end - start < _CHARDET_MIN_BYTES or high < _CHARDET_MIN_HIGH_BYTES):
+        chunk = raw[end : end + 4096]
+        high += len(chunk) - len(chunk.translate(None, _HIGH_BYTES))
+        end += len(chunk)
+    return raw[start:end]
+
+
+def _run_chardet(raw: bytes) -> tuple[str | None, float | None]:
+    """Run chardet and return its encoding name and confidence."""
+    detected = chardet.detect(_chardet_input(raw))
+    encoding = detected.get("encoding")
+
+    # chardet reports the Windows version of an ISO encoding when it sees bytes that
+    # only the Windows one uses, so check the part of the sample it was not given too.
+    if encoding and re.search(rb"[\x80-\x9f]", raw):
+        encoding = UniversalDetector.ISO_WIN_MAP.get(encoding.lower(), encoding)
+    return encoding, detected.get("confidence")
+
+
 # Byte order marks of the encodings whose text can contain NUL bytes
 _WIDE_BOMS = (b"\xff\xfe", b"\xfe\xff", b"\x00\x00\xfe\xff")
+_BOMS = (*_WIDE_BOMS, b"\xef\xbb\xbf")
 
 
 def _is_text(text: str) -> bool:
@@ -136,9 +178,7 @@ def detect_file(path: Path) -> DetectionResult:
     if not has_bom and not raw.isascii() and _is_utf8(raw):
         return DetectionResult(path=path, encoding="UTF-8", confidence=0.99, size_bytes=size_bytes)
 
-    detected = chardet.detect(raw)
-    encoding = detected.get("encoding")
-    confidence = detected.get("confidence")
+    encoding, confidence = _run_chardet(raw)
 
     # Normalise encoding name to uppercase for consistency
     if encoding:

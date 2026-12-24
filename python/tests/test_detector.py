@@ -129,6 +129,18 @@ class TestDetectFile:
         result = detect_file(f)
         assert (result.encoding, result.confidence, result.error) == ("UNKNOWN", None, None)
 
+    def test_windows_bytes_late_in_a_large_file(self, tmp_folder: Path) -> None:
+        # chardet only gets the start of large files, before these smart quotes
+        text = "Le café est très bon, déjà vu, élève à Noël\n" * 1000 + "“fin”"
+        f = tmp_folder / "late.txt"
+        f.write_bytes(text.encode("cp1252"))
+        assert detect_file(f).encoding == "WINDOWS-1252"
+
+    def test_accents_after_a_long_ascii_start(self, tmp_folder: Path) -> None:
+        f = tmp_folder / "late.txt"
+        f.write_bytes(b"plain ASCII line\n" * 2000 + ("Привет, как дела сегодня? " * 40).encode("cp1251"))
+        assert detect_file(f).encoding == "WINDOWS-1251"
+
     def test_utf8_bom_is_still_reported(self, tmp_folder: Path) -> None:
         f = tmp_folder / "bom.txt"
         f.write_bytes("café".encode("utf-8-sig"))
@@ -211,6 +223,16 @@ class TestIterFiles:
         names = {f.name for f in files}
         assert "pkg.js" not in names
         assert "app.js" in names
+
+    def test_include_hidden_includes_default_exclusions(self, tmp_folder: Path) -> None:
+        for name in ("node_modules/pkg.js", ".git/config", "mod.pyc", "Thumbs.db"):
+            f = tmp_folder / name
+            f.parent.mkdir(exist_ok=True)
+            f.write_text("x")
+
+        assert list(iter_files(tmp_folder, recursive=True)) == []
+        files = iter_files(tmp_folder, recursive=True, include_hidden=True)
+        assert {f.name for f in files} == {"pkg.js", "config", "mod.pyc", "Thumbs.db"}
 
 
 # ---------------------------------------------------------------------------

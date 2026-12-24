@@ -29,7 +29,7 @@ const EXCLUDED_EXTS = new Set([".pyc", ".pyo"]);
 /**
  * @typedef {Object} ScanOptions
  * @property {boolean}        [recursive=false]      - Scan subdirectories.
- * @property {boolean}        [includeHidden=false]  - Include hidden files/folders.
+ * @property {boolean}        [includeHidden=false]  - Include everything excluded by default.
  * @property {string[]|null}  [extensions=null]      - Restrict to these extensions (e.g. ['.txt']).
  * @property {number}         [minSize=0]            - Skip files below this byte count.
  * @property {number|null}    [maxSize=null]         - Skip files above this byte count.
@@ -78,25 +78,27 @@ export async function collectFiles(rootDir, opts = {}) {
 
       if (entry.isDirectory()) {
         if (!recursive) continue;
-        if (!includeHidden && entry.name.startsWith(".")) continue;
-        if (EXCLUDED_DIRS.has(entry.name)) continue;
+        if (!includeHidden && (entry.name.startsWith(".") || EXCLUDED_DIRS.has(entry.name))) continue;
         await walk(fullPath);
         continue;
       }
 
       if (!entry.isFile()) continue;
 
-      // Hidden files
-      if (!includeHidden && entry.name.startsWith(".")) continue;
-
-      // Excluded filenames
-      if (EXCLUDED_FILES.has(entry.name)) continue;
-
-      // Extension
       const dotIdx = entry.name.lastIndexOf(".");
       const ext = dotIdx >= 0 ? entry.name.slice(dotIdx).toLowerCase() : "";
 
-      if (EXCLUDED_EXTS.has(ext)) continue;
+      // Hidden and excluded files
+      if (
+        !includeHidden &&
+        (entry.name.startsWith(".") ||
+          EXCLUDED_FILES.has(entry.name) ||
+          EXCLUDED_EXTS.has(ext))
+      ) {
+        continue;
+      }
+
+      // Extension filter
       if (extSet && !extSet.has(ext)) continue;
 
       // Size filters

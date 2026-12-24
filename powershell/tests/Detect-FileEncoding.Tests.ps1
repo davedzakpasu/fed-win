@@ -225,4 +225,55 @@ Describe 'Detect-FileEncoding.ps1 folder exclusions' {
         $data = Get-Content $out -Raw | ConvertFrom-Json
         ($data.path | Sort-Object) -join ',' | Should -Be 'e.txt,src\d.txt'
     }
+
+    It 'includes everything skipped by default with -Hidden' {
+        $attributeHidden = Join-Path $root 'src\hidden.txt'
+        [System.IO.File]::WriteAllText($attributeHidden, 'text')
+        [System.IO.File]::SetAttributes($attributeHidden, 'Hidden')
+        [System.IO.File]::WriteAllText((Join-Path $root 'mod.pyc'), 'text')
+
+        $out = Join-Path $TestDrive 'hidden.json'
+        & $script -Folder $root -Recursive -Hidden -Output json -File $out
+        $data = Get-Content $out -Raw | ConvertFrom-Json
+        ($data.path | Sort-Object) -join ',' |
+            Should -Be '.config\c.txt,e.txt,mod.pyc,node_modules\a.js,node_modules\pkg\b.js,src\d.txt,src\hidden.txt'
+        @($data | Where-Object { $_.error }).Count | Should -Be 0
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Exit code tests (see SPEC 6)
+# ---------------------------------------------------------------------------
+
+Describe 'Detect-FileEncoding.ps1 exit codes' {
+
+    BeforeAll {
+        $script = Join-Path $PSScriptRoot '..\Detect-FileEncoding.ps1'
+        $folder = Join-Path $TestDrive 'exit'
+        New-Item -Path $folder -ItemType Directory | Out-Null
+        $textFile = Join-Path $folder 'a.txt'
+        [System.IO.File]::WriteAllText($textFile, 'text')
+        $noFolder = Join-Path $TestDrive 'missing'
+    }
+
+    It 'returns 0 on success' {
+        & $script -Folder $folder
+        $LASTEXITCODE | Should -Be 0
+    }
+
+    It 'returns 2 for a missing folder' {
+        & $script -Folder $noFolder 2>$null
+        $LASTEXITCODE | Should -Be 2
+    }
+
+    It 'returns 2 when the path is a file' {
+        & $script -Folder $textFile 2>$null
+        $LASTEXITCODE | Should -Be 2
+    }
+
+    It 'returns 3 when the <Format> file cannot be written' -TestCases @(@{ Format = 'csv' }, @{ Format = 'json' }) {
+        param ($Format)
+        & $script -Folder $folder -Output $Format -File (Join-Path $noFolder "out.$Format") 2>$null
+        $LASTEXITCODE | Should -Be 3
+    }
 }

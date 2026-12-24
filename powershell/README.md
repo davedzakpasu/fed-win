@@ -55,7 +55,7 @@ Detect the character encoding of every file in a folder. No installs required â€
 | `-Recursive` | off | Scan subdirectories |
 | `-Output` | `console` | Output format: `console`, `csv`, `json` |
 | `-File` | auto | Destination file for CSV/JSON export |
-| `-Hidden` | off | Include hidden files and system folders |
+| `-Hidden` | off | Include everything skipped by default: hidden files, `.git`, `node_modules`, `*.pyc`, `Thumbs.db` and similar |
 | `-Ext` | all | Only scan files with given extension(s) |
 | `-MinSize` | `0` | Skip files smaller than N bytes |
 | `-MaxSize` | `0` (no limit) | Skip files larger than N bytes |

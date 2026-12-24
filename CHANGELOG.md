@@ -11,6 +11,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [1.0.4] - 2026-12-23
+
+### Changed
+- Python, PowerShell: detection is several times faster on larger files
+
+### Fixed
+- All variants: "Include hidden" now includes everything skipped by default, such as `node_modules` and `*.pyc`, as the specification says
+- PowerShell: `-Hidden` includes files and folders with the Windows hidden attribute
+- PowerShell: a missing folder exits with code 2 and a failed export with code 3, not 1
+- Electron: a scan that finds no files says so, instead of asking for a folder
+- Electron: the results table fills tall windows
+- Electron: all fields have labels, and the results are marked up as a table, for screen readers
+- Docs: the install steps use the real repository address, and no longer mention an unpublished `npx` package
+
+---
+
 ## [1.0.3] - 2026-12-23
 
 ### Added

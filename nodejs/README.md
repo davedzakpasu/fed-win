@@ -16,19 +16,14 @@ Detect the character encoding of every file in a folder, from the command line. 
 
 ```bash
 # Clone the repo and navigate to the nodejs folder
-git clone https://github.com/your-org/file-encoding-detector.git
-cd file-encoding-detector/nodejs
+git clone https://github.com/davedzakpasu/fed-win.git
+cd fed-win/nodejs
 
 # Install dependencies
 npm install
 
 # Optional: install globally
 npm install -g .
-```
-
-Or run without installing using `npx`:
-```bash
-npx file-encoding-detector <folder>
 ```
 
 ---
@@ -72,7 +67,7 @@ node bin/detect.js ./large-folder --recursive --concurrency 20
 | `--recursive` | `-r` | off | Scan subdirectories |
 | `--output <format>` | `-o` | `console` | Output format: `console`, `csv`, `json` |
 | `--file <path>` | `-f` | auto | Destination file for CSV/JSON export |
-| `--hidden` | | off | Include hidden files and system folders |
+| `--hidden` | | off | Include everything skipped by default: hidden files, `.git`, `node_modules`, `*.pyc`, `Thumbs.db` and similar |
 | `--ext <exts...>` | | all | Only scan files with given extension(s) |
 | `--min-size <bytes>` | | `0` | Skip files smaller than N bytes |
 | `--max-size <bytes>` | | none | Skip files larger than N bytes |

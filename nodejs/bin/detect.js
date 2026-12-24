@@ -5,7 +5,6 @@
  *
  * Usage:
  *   node bin/detect.js <folder> [options]
- *   npx file-encoding-detector <folder> [options]
  */
 
 import chalk from "chalk";
